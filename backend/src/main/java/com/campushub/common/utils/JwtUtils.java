@@ -14,18 +14,20 @@ import java.util.Map;
 
 @Component
 public class JwtUtils {
-
-    @Value("${jwt.secret:campushub-secret-key-2026-very-long}")
+    // 密钥来自 yml（yml 中再由环境变量 JWT_SECRET 覆盖）
+    @Value("${jwt.secret:campushub-secret-key-2026-very-long-and-secure-key}")
     private String secret;
 
     @Value("${jwt.expire:7200000}")
     private Long expire;
 
+    //`getKey()` 是把 `secret` 字符串转成加密密钥
     private SecretKey getKey() {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
     public String generateToken(Long userId, String username, String role) {
+        // 把 userId/username/role 塞进 claims，签名后生成字符串
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", userId);
         claims.put("username", username);
@@ -33,7 +35,8 @@ public class JwtUtils {
         
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expire);
-        
+
+        //创建密钥
         return Jwts.builder()
                 .claims(claims)
                 .issuedAt(now)
@@ -42,6 +45,7 @@ public class JwtUtils {
                 .compact();
     }
 
+    //检验密钥
     public Claims parseToken(String token) {
         return Jwts.parser()
                 .verifyWith(getKey())

@@ -1,5 +1,7 @@
 package com.campushub.common.result;
 
+
+
 import lombok.Data;
 
 import java.io.Serializable;

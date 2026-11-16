@@ -1,0 +1,66 @@
+<html style="margin:0;padding:0;">
+<title>CampusHub校园服务中心-项目全景架构图</title>
+<div style="width:100%;box-sizing:border-box;font-family:'PingFang SC','Microsoft YaHei',sans-serif;background:#F4F6FB;padding:18px;color:#2C3357;">
+
+  <!-- 标题 -->
+  <div style="background:linear-gradient(120deg,#303E8F,#5B7FFF 55%,#9D6BFF);border-radius:14px;padding:20px 26px;color:#fff;margin-bottom:16px;">
+    <div style="font-size:22px;font-weight:800;">CampusHub 校园服务中心 · 项目全景</div>
+    <div style="font-size:14px;opacity:.88;margin-top:6px;">软件体系架构课程大作业 · 五视图架构设计 · Spring Boot 3 + Vue 3 + MySQL + Redis + RabbitMQ</div>
+  </div>
+
+  <!-- 分层架构 -->
+  <div style="background:#fff;border-radius:14px;padding:16px 20px;margin-bottom:16px;box-shadow:0 6px 18px rgba(50,70,160,.08);">
+    <div style="font-size:15px;font-weight:700;margin-bottom:12px;">① 系统分层架构（数据流自顶向下）</div>
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="background:#E6EDFF;border:2px solid #5B7FFF;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;">展示层 · Vue 3 + Element Plus + Vite（11个页面，5173端口，/api代理）</div>
+      <div style="text-align:center;color:#5B7FFF;font-size:16px;line-height:1;">▼</div>
+      <div style="background:#F0F4FF;border:2px solid #8AA6FF;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;">接口/业务层 · Spring Boot 3.2 + MyBatis-Plus（8080端口，JWT拦截器 + @RequireRole切面 + 9个业务Service）</div>
+      <div style="text-align:center;color:#5B7FFF;font-size:16px;line-height:1;">▼</div>
+      <div style="background:#F7F4FF;border:2px solid #9D6BFF;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;">数据/基础设施层 · MySQL 8（19表）｜ Redis 7（报名原子计数）｜ RabbitMQ（异步通知+死信队列）</div>
+    </div>
+  </div>
+
+  <!-- 9模块 -->
+  <div style="background:#fff;border-radius:14px;padding:16px 20px;margin-bottom:16px;box-shadow:0 6px 18px rgba(50,70,160,.08);">
+    <div style="font-size:15px;font-weight:700;margin-bottom:12px;">② 9 大业务模块 × 3 类角色（ADMIN / 社团负责人 / 学生）</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;">
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">👤 用户权限<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">登录注册/JWT/RBAC</span></div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🏛 社团管理<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">申请→审批→成员</span></div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🏆 竞赛组队<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">建队/入队/满员</span></div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🎯 活动组织<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">报名/签到/防超卖</span></div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🛒 二手闲置<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">发布/预约/成交</span></div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🔍 失物招领<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">遗失/拾获/认领</span></div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🔔 消息通知<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">MQ异步站内信</span></div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">📁 文件管理<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">上传/元数据</span></div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">📊 数据看板<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">日报统计/趋势图</span></div>
+    </div>
+  </div>
+
+  <!-- 核心设计 -->
+  <div style="background:#fff;border-radius:14px;padding:16px 20px;margin-bottom:16px;box-shadow:0 6px 18px rgba(50,70,160,.08);">
+    <div style="font-size:15px;font-weight:700;margin-bottom:12px;">③ 核心设计亮点</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;">
+      <div style="border:1px solid #E8ECF7;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;"><b style="color:#5B7FFF;">5个状态机</b><br>社团 PENDING→APPROVED/REJECTED；活动 DRAFT→…→FINISHED/CANCELLED；二手 ON_SALE→RESERVED→SOLD；失物/竞赛流转</div>
+      <div style="border:1px solid #E8ECF7;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;"><b style="color:#34C77B;">Redis并发防超卖</b><br>活动报名 INCR 原子扣减 + DB唯一键兜底，一人一报不超名额</div>
+      <div style="border:1px solid #E8ECF7;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;"><b style="color:#F5A623;">RabbitMQ异步解耦</b><br>直连交换机+3队列+DLX死信，报名/审批/成交事件异步写通知，主流程不阻塞</div>
+      <div style="border:1px solid #E8ECF7;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;"><b style="color:#F56C6C;">JWT + RBAC</b><br>拦截器统一鉴权 + @RequireRole切面按角色控制接口，密码MD5存储</div>
+      <div style="border:1px solid #E8ECF7;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;"><b style="color:#9D6BFF;">定时任务</b><br>每分钟推进活动状态；每日00:05生成 stat_daily 统计行（uk_date幂等）</div>
+    </div>
+  </div>
+
+  <!-- 工程与进度 -->
+  <div style="background:#fff;border-radius:14px;padding:16px 20px;box-shadow:0 6px 18px rgba(50,70,160,.08);">
+    <div style="font-size:15px;font-weight:700;margin-bottom:12px;">④ 工程交付与进度（截至 2026-10-28）</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;font-size:13px;">
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">📐 五视图文档 12份 + 11图<br>8条 ADR 架构决策</div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">💻 代码约8000行（Java+Vue）<br>9模块40+接口</div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">🧪 单元测试 17用例全通过<br>JWT/社团/活动/失物</div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">🤖 AI-Skill包 3个<br>使用日志6次</div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">📦 Git 13次提交已推送<br>GitHub仓库同步</div>
+      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">🖼 12张演示截图 + 答辩PPT(15页)<br>演示数据已注入</div>
+    </div>
+    <div style="margin-top:12px;font-size:13px;color:#7A82A6;">⏳ 待办：①演示视频录制（5-8分钟，脚本见提交清单）②联系老师确认检查点补交</div>
+  </div>
+
+</div>
+</html>

@@ -61,12 +61,39 @@ CampusHub/
 - Redis（端口 6379）
 - RabbitMQ（端口 5672，默认 guest/guest）
 
+## 配置与环境变量
+
+`backend/src/main/resources/application.yml` 中的连接信息、JWT 密钥等敏感配置均支持**环境变量覆盖**，
+并保留本地开发默认值（不设置环境变量时行为与原来完全一致，可直接启动）。
+
+| 环境变量 | 默认值 | 说明 |
+|---|---|---|
+| `DB_URL` | `jdbc:mysql://localhost:3306/campus_hub?...` | 数据库连接串 |
+| `DB_USERNAME` / `DB_PASSWORD` | `root` / `123456` | 数据库账号密码 |
+| `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | Redis 地址 |
+| `REDIS_PASSWORD` | 空 | Redis 密码 |
+| `RABBITMQ_HOST` / `RABBITMQ_PORT` | `localhost` / `5672` | RabbitMQ 地址 |
+| `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` | `guest` / `guest` | RabbitMQ 账号 |
+| `JWT_SECRET` | 内置开发密钥 | JWT 签名密钥（**生产必须覆盖**） |
+| `JWT_EXPIRE` | `7200000`（2 小时） | Token 有效期（毫秒） |
+| `FILE_UPLOAD_DIR` | `./uploads` | 文件上传目录 |
+
+Windows PowerShell 覆盖示例（仅对当前终端生效）：
+
+```powershell
+$env:DB_PASSWORD = "你的数据库密码"
+$env:JWT_SECRET  = "生产环境使用的随机长密钥"
+cd backend; mvn spring-boot:run
+```
+
+完整说明见 [docs/环境变量配置.md](docs/环境变量配置.md)。
+
 ## 快速启动
 
 ### 1. 初始化数据库
 
 用 MySQL 客户端执行 `docs/sql/init.sql`（创建 campus_hub 库与 19 张表）。
-默认连接信息：`localhost:3306 / root / 123456`（可在 `backend/src/main/resources/application.yml` 修改）。
+默认连接信息：`localhost:3306 / root / 123456`（可用环境变量 `DB_*` 覆盖，见上一节）。
 
 ### 2. 启动中间件（可选，已装本地服务则跳过）
 
@@ -82,7 +109,7 @@ mvn spring-boot:run
 ```
 
 - API 前缀：`http://localhost:8080/api`
-- Swagger 文档：`http://localhost:8080/swagger-ui/index.html`
+- Swagger 文档：`http://localhost:8080/api/swagger-ui/index.html`（context-path 为 `/api`）
 - 测试账号：`admin/123456`（管理员）、`student/123456`（学生），密码 MD5 存储
 
 ### 4. 启动前端
