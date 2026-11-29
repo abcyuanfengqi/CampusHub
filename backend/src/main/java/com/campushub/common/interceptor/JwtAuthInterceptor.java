@@ -3,6 +3,7 @@ package com.campushub.common.interceptor;
 import com.campushub.common.utils.JwtUtils;
 import com.campushub.common.utils.UserContext;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -40,8 +41,12 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
             String role = claims.get("role", String.class);
             UserContext.set(userId, username, role);
             return true;
+        } catch (ExpiredJwtException e) {
+            // 过期和"伪造/损坏"要给用户不同提示：前者重新登录就好，后者可能是密钥变了或被人改过
+            write401(response, "登录已过期，请重新登录");
+            return false;
         } catch (Exception e) {
-            write401(response, "Token 无效或已过期");
+            write401(response, "Token 无效，请重新登录");
             return false;
         }
     }

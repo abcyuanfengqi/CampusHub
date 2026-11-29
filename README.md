@@ -88,6 +88,19 @@ cd backend; mvn spring-boot:run
 
 完整说明见 [docs/环境变量配置.md](docs/环境变量配置.md)。
 
+## 工程健壮性优化
+
+课程演示之外，按生产可用标准补的四项"防线"，均已通过单元测试验证：
+
+| 优化点 | 实现位置 | 解决的问题 |
+|---|---|---|
+| 服务端参数校验 | `LoginDTO` / `RegisterDTO` + `AuthController` 的 `@Valid` | 前端校验可被 curl/Postman 绕过，空用户名、3 位密码、非法手机号现在在入 Service 前就被拦下，返回 400 + 中文提示 |
+| 全局异常分类处理 | `GlobalExceptionHandler` | 补齐 JSON 解析失败、缺参、类型不匹配、405、404、文件超限等分支；业务异常降为 `warn`，兜底异常只回统一提示，不外泄堆栈 |
+| 分页上限保护 | `MybatisPlusConfig#setMaxLimit(100)` | 防止 `size=100000` 一次捞全表拖垮数据库，超过 100 条自动截断 |
+| Token 失效区分 | `JwtAuthInterceptor` | 过期返回"登录已过期，请重新登录"，篡改/损坏返回"Token 无效"，前端提示更准确 |
+
+> 说明：密码仍为 MD5（与 `docs/sql/init.sql` 种子账号一致），生产环境应改为 BCrypt 并加盐；这是已知的课程项目取舍，未在本次改动。
+
 ## 快速启动
 
 ### 1. 初始化数据库
@@ -129,7 +142,7 @@ cd backend
 mvn test
 ```
 
-17 个测试用例（JWT/社团/活动/失物），覆盖状态机与 Redis 并发控制。
+26 个测试用例（JWT/参数校验/社团/活动/失物），覆盖状态机与 Redis 并发控制。
 
 ## 架构设计
 

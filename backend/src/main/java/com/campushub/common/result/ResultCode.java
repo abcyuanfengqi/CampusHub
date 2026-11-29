@@ -16,6 +16,7 @@ public enum ResultCode {
     UNAUTHORIZED(401, "未登录或token已过期"),
     FORBIDDEN(403, "没有权限"),
     NOT_FOUND(404, "资源不存在"),
+    METHOD_NOT_ALLOWED(405, "请求方法不支持"),
 
     // 用户相关 1xxx
     USER_NOT_EXIST(1001, "用户不存在"),
