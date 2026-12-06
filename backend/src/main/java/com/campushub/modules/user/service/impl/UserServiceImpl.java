@@ -3,6 +3,8 @@ package com.campushub.modules.user.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campushub.common.exception.BusinessException;
+import com.campushub.common.result.ResultCode;
+import com.campushub.common.security.LoginAttemptService;
 import com.campushub.common.utils.JwtUtils;
 import com.campushub.modules.user.dto.LoginDTO;
 import com.campushub.modules.user.dto.RegisterDTO;
@@ -20,33 +22,65 @@ public class UserServiceImpl implements UserService {
 
     private final UserMapper userMapper;
     private final JwtUtils jwtUtils;
+    private final LoginAttemptService loginAttemptService;
 
     @Override
     public UserVO login(LoginDTO dto) {
+        String username = dto.getUsername();
+
+        // 0. 先判锁定：已达失败上限就直接拒绝，不再查库
+        //    这样暴力破解时连数据库都打不到，顺带挡住"大量无效查询"这一层压力
+        if (loginAttemptService.isLocked(username)) {
+            long minutes = Math.max(1, loginAttemptService.remainLockMinutes(username));
+            throw new BusinessException(ResultCode.LOGIN_LOCKED.getCode(),
+                    "登录失败次数过多，账号已锁定，请 " + minutes + " 分钟后再试");
+        }
+
         // 1. 查询用户
         User user = userMapper.selectOne(
-            new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername())
+            new LambdaQueryWrapper<User>().eq(User::getUsername, username)
         );
         if (user == null) {
-            throw new BusinessException("用户不存在");
+            // 不直接说"用户不存在"：那等于告诉攻击者这个账号可以注册/爆破
+            onLoginFailure(username);
         }
         
         // 2. 校验密码（MD5）
         String md5Password = DigestUtils.md5DigestAsHex(dto.getPassword().getBytes());
         if (!md5Password.equals(user.getPassword())) {
-            throw new BusinessException("密码错误");
+            onLoginFailure(username);
         }
         
         // 3. 检查状态
         if (user.getStatus() == 0) {
-            throw new BusinessException("账号已被禁用");
+            throw new BusinessException(ResultCode.USER_DISABLED);
         }
         
-        // 4. 生成Token
+        // 4. 登录成功，清空失败计数，避免历史失败次数影响下次登录
+        loginAttemptService.clear(username);
+
+        // 5. 生成Token
         String token = jwtUtils.generateToken(user.getId(), user.getUsername(), user.getRole());
         
-        // 5. 返回VO
+        // 6. 返回VO
         return convertToVO(user, token);
+    }
+
+    /**
+     * 统一处理登录失败：累计次数并抛出带剩余次数的提示
+     * <p>
+     * 抽成私有方法是为了让"用户不存在"和"密码错误"走同一条路径——
+     * 两者的返回文案、计数规则完全一致，攻击者无法通过响应差异判断账号是否存在。
+     * 方法内部必然抛异常，所以调用处不需要 return。
+     */
+    private void onLoginFailure(String username) {
+        int times = loginAttemptService.recordFailure(username);
+        int remain = LoginAttemptService.MAX_FAIL_TIMES - times;
+        if (remain <= 0) {
+            throw new BusinessException(ResultCode.LOGIN_LOCKED.getCode(), "登录失败次数过多，账号已锁定 15 分钟");
+        }
+        throw new BusinessException(ResultCode.USER_PASSWORD_ERROR.getCode(),
+                "用户名或密码错误，还可尝试 " + remain + " 次");
     }
 
     @Override

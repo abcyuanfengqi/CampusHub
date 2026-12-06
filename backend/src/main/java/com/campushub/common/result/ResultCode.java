@@ -23,6 +23,7 @@ public enum ResultCode {
     USER_PASSWORD_ERROR(1002, "密码错误"),
     USER_ALREADY_EXIST(1003, "用户已存在"),
     USER_DISABLED(1004, "用户已被禁用"),
+    LOGIN_LOCKED(1005, "登录失败次数过多，账号已锁定"),
 
     // 业务相关 2xxx
     STATUS_ERROR(2001, "状态不合法"),

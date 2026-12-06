@@ -13,9 +13,12 @@ import com.campushub.modules.activity.mapper.ActivityMapper;
 import com.campushub.modules.activity.mapper.ActivityRegistrationMapper;
 import com.campushub.modules.activity.service.ActivityService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
@@ -27,6 +30,7 @@ import java.util.Map;
  * 活动组织服务（M4）
  * 状态机 + Redis原子计数（R7）+ 异步消息（ADR-006）
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ActivityServiceImpl implements ActivityService {
@@ -150,10 +154,31 @@ public class ActivityServiceImpl implements ActivityService {
             throw new BusinessException("您已报名该活动");
         }
         // 3. Redis 原子扣减名额（防超卖，R7）
-        Long current = redisTemplate.opsForValue().increment(COUNT_KEY_PREFIX + activityId);
+        String countKey = COUNT_KEY_PREFIX + activityId;
+        Long current = redisTemplate.opsForValue().increment(countKey);
+
+        // 3.1 关键补偿：Redis 不参与数据库事务。
+        //     如果后面写报名记录失败导致事务回滚，Redis 里已经加 1 的名额必须还回去，
+        //     否则会出现"数据库没人报名、名额却被吃掉"的幽灵占位，反复几次活动就报不满了。
+        //     用事务同步器挂在 afterCompletion 上，只有未提交（回滚）时才归还。
+        boolean txActive = TransactionSynchronizationManager.isSynchronizationActive();
+        if (txActive) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != STATUS_COMMITTED) {
+                        redisTemplate.opsForValue().decrement(countKey);
+                        log.warn("报名事务回滚，已归还名额: activityId={}", activityId);
+                    }
+                }
+            });
+        }
+
         if (a.getMaxParticipants() != null && current != null && current > a.getMaxParticipants()) {
-            // 超卖回滚
-            redisTemplate.opsForValue().decrement(COUNT_KEY_PREFIX + activityId);
+            // 超卖回滚：事务未开启时（如单元测试）同步器不会触发，这里需要手动还回去，避免重复扣减
+            if (!txActive) {
+                redisTemplate.opsForValue().decrement(countKey);
+            }
             throw new BusinessException("名额已满");
         }
         // 4. 落库（以Redis计数为准，一致性由计数+唯一键保证）
@@ -195,8 +220,12 @@ public class ActivityServiceImpl implements ActivityService {
         }
         reg.setStatus("CANCELLED");
         registrationMapper.updateById(reg);
-        // 名额归还
-        redisTemplate.opsForValue().decrement(COUNT_KEY_PREFIX + activityId);
+        // 名额归还：key 已过期时 decrement 会得到 -1，兜底修正为 0，否则后续报名会被误判为"名额已满"
+        String countKey = COUNT_KEY_PREFIX + activityId;
+        Long after = redisTemplate.opsForValue().decrement(countKey);
+        if (after != null && after < 0) {
+            redisTemplate.opsForValue().set(countKey, "0");
+        }
     }
 
     @Override
@@ -262,23 +291,30 @@ public class ActivityServiceImpl implements ActivityService {
     }
 
     @Override
+    @Transactional
     public void updateStatusByTime() {
         LocalDateTime now = LocalDateTime.now();
-        List<Activity> all = activityMapper.selectList(null);
-        for (Activity a : all) {
-            String target = null;
-            if ("REGISTERING".equals(a.getStatus())
-                    && a.getStartTime() != null && !now.isBefore(a.getStartTime())) {
-                target = "IN_PROGRESS";
-            }
-            if ("IN_PROGRESS".equals(a.getStatus())
-                    && a.getEndTime() != null && now.isAfter(a.getEndTime())) {
-                target = "FINISHED";
-            }
-            if (target != null) {
-                a.setStatus(target);
-                activityMapper.updateById(a);
-            }
+
+        // 原来是把整张 activity 表查出来再逐条 updateById：
+        // 表里一万条活动，每分钟就要查一万行、跑一万次 update，绝大多数还是白跑。
+        // 状态推进本质是"满足条件的批量改状态"，交给数据库一条 SQL 解决，
+        // 只影响真正需要变的行，没有变更时 affected rows = 0。
+        int started = activityMapper.update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Activity>()
+                        .eq("status", "REGISTERING")
+                        .isNotNull("start_time")
+                        .le("start_time", now)
+                        .set("status", "IN_PROGRESS"));
+
+        int finished = activityMapper.update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Activity>()
+                        .eq("status", "IN_PROGRESS")
+                        .isNotNull("end_time")
+                        .lt("end_time", now)
+                        .set("status", "FINISHED"));
+
+        if (started + finished > 0) {
+            log.info("活动状态自动流转：开始 {} 条，结束 {} 条", started, finished);
         }
     }
 }

@@ -101,6 +101,25 @@ cd backend; mvn spring-boot:run
 
 > 说明：密码仍为 MD5（与 `docs/sql/init.sql` 种子账号一致），生产环境应改为 BCrypt 并加盐；这是已知的课程项目取舍，未在本次改动。
 
+## 一致性与安全优化（第二轮）
+
+第一轮解决的是"输入不干净会崩"，这一轮解决的是"并发与异步场景下数据会不会不一致"。
+六项改动全部由真机复现的问题驱动，不是纸面优化：
+
+| 优化点 | 实现位置 | 解决的问题 |
+|---|---|---|
+| 登录失败限流 | `common/security/LoginAttemptService` | Redis 计数（`auth:login:fail:{username}`，5 次 / 15 分钟），每次只发登录请求就能无限试密码的口子被堵上。锁定期内**不查库**直接拒绝，避免暴力请求压穿数据库；成功登录即清零；"用户不存在"与"密码错误"走同一失败路径、同一提示，消除账号枚举 |
+| 错误码语义修正 | `ResultCode` + `UserServiceImpl#login` | 登录失败原本返回 `code:500`，会让监控把用户输错密码当成服务端故障。新增 `LOGIN_LOCKED(1005)`，密码错误改 `1002`、账号禁用改 `1004` |
+| Redis 名额与事务对齐 | `ActivityServiceImpl#register` | **真 bug**：`increment` 在数据库事务内，事务回滚时 Redis 不会跟着回滚 → "库里没人报名、名额却被吃掉"的幽灵占位。改为 `TransactionSynchronization#afterCompletion` 判断，未提交就归还名额；取消报名时对 `decrement` 结果为负做归零兜底（key 过期后被重建会算出 -1） |
+| 领域事件改为提交后发送 | `EventPublisher#publish` | 原来在事务内直接投递，事务回滚会造成"收到报名成功通知，但实际没报上"的假通知。改为挂在 `afterCommit` 才真正发 MQ |
+| 定时状态推进去全表扫描 | `ActivityServiceImpl#updateStatusByTime`、`CompetitionServiceImpl#updateStatus` | 原来每分钟 `selectList(null)` 捞全表再逐条 `updateById`，绝大多数是白跑。改为带条件的 `UpdateWrapper` 批量更新，一条 SQL 完成，并打印流转条数 |
+| MQ 消费者类型转换崩溃 | `DomainEvent#getLong` + `NotificationConsumer` | **本轮最有价值的发现**：`payload` 是 `Map<String,Object>`，经 Jackson 序列化 → RabbitMQ → 反序列化后小整数被还原成 `Integer`，消费者里 `(Long) p.get("userId")` 必然抛 `ClassCastException`。异常发生在监听线程，接口照样返回 200，消息被拒收进死信队列 —— 意味着**异步通知链路此前从未真正跑通过**。新增 `getLong()` 走 `Number.longValue()`，兼容 Integer/Long/字符串数字 |
+
+验证方式（本地真机，非仅单测）：
+
+- 连续 5 次错误密码 → 依次返回 `1002` 且剩余次数 4→1，第 5 次转 `1005` 提示锁定 15 分钟；第 6 次**密码正确仍返回 1005**（证明锁定判断先于密码校验）；等待或清除 key 后登录成功，计数 key 已删除。
+- 走完 `创建活动 → publish → open → register`，日志顺序为「事件挂起到事务提交后发送」→「事件已发布」→「消费者处理活动报名事件」，学生端 `GET /api/notify` 能查到报名成功站内信，消费者不再抛 `ClassCastException`。
+
 ## 快速启动
 
 ### 1. 初始化数据库
@@ -142,7 +161,7 @@ cd backend
 mvn test
 ```
 
-26 个测试用例（JWT/参数校验/社团/活动/失物），覆盖状态机与 Redis 并发控制。
+46 个测试用例（JWT / 参数校验 / 登录限流与错误码 / 社团 / 活动状态机与名额回滚 / 失物 / MQ 消费者 payload 兼容），共 8 个测试类。
 
 ## 架构设计
 

@@ -12,6 +12,7 @@ import com.campushub.modules.competition.mapper.CompetitionTeamMapper;
 import com.campushub.modules.competition.mapper.TeamMemberMapper;
 import com.campushub.modules.competition.service.CompetitionService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -26,6 +27,7 @@ import java.util.Map;
  * 竞赛组队服务（M3）
  * 状态机: RECRUITING → IN_PROGRESS → FINISHED
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CompetitionServiceImpl implements CompetitionService {
@@ -185,23 +187,28 @@ public class CompetitionServiceImpl implements CompetitionService {
     }
 
     @Override
+    @Transactional
     public void updateStatus() {
         LocalDate today = LocalDate.now();
-        List<Competition> all = competitionMapper.selectList(null);
-        for (Competition c : all) {
-            String target = null;
-            if (c.getStartDate() != null && !today.isBefore(c.getStartDate())
-                    && "RECRUITING".equals(c.getStatus())) {
-                target = "IN_PROGRESS";
-            }
-            if (c.getEndDate() != null && today.isAfter(c.getEndDate())
-                    && "IN_PROGRESS".equals(c.getStatus())) {
-                target = "FINISHED";
-            }
-            if (target != null) {
-                c.setStatus(target);
-                competitionMapper.updateById(c);
-            }
+
+        // 与活动模块同样的思路：不再全表遍历逐条 updateById，
+        // 改成两条带条件的批量更新，只动真正需要流转的记录。
+        int started = competitionMapper.update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Competition>()
+                        .eq("status", "RECRUITING")
+                        .isNotNull("start_date")
+                        .le("start_date", today)
+                        .set("status", "IN_PROGRESS"));
+
+        int finished = competitionMapper.update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Competition>()
+                        .eq("status", "IN_PROGRESS")
+                        .isNotNull("end_date")
+                        .lt("end_date", today)
+                        .set("status", "FINISHED"));
+
+        if (started + finished > 0) {
+            log.info("竞赛状态自动流转：开始 {} 条，结束 {} 条", started, finished);
         }
     }
 }

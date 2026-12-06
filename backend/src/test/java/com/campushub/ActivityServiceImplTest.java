@@ -19,6 +19,8 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -113,5 +115,59 @@ class ActivityServiceImplTest {
         when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
         when(checkinMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
         assertThrows(BusinessException.class, () -> activityService.checkIn(1L, "code123"));
+    }
+
+    /**
+     * 关键回归：Redis 不参与数据库事务。
+     * 报名时先 increment 占位，如果后续写库失败、事务回滚，名额必须被归还，
+     * 否则会留下"没人报名却占了一个位置"的幽灵数据。
+     * <p>
+     * 单测里没有真实的 Spring 事务，所以手动初始化同步器，
+     * 再手动触发 afterCompletion(回滚)，模拟事务结束时的回调。
+     */
+    @Test
+    void 报名事务回滚时应归还Redis名额() {
+        when(activityMapper.selectById(1L)).thenReturn(buildRegisteringActivity(100));
+        when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(valueOperations.increment(anyString())).thenReturn(1L);
+        // 模拟写报名记录时数据库异常
+        when(registrationMapper.insert(any(ActivityRegistration.class)))
+                .thenThrow(new RuntimeException("模拟数据库异常"));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThrows(RuntimeException.class, () -> activityService.register(1L));
+
+            // 模拟事务回滚：Spring 会把该状态回调给所有已登记的同步器
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+
+            verify(valueOperations, times(1)).decrement("activity:count:1");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    /**
+     * 事务提交时不应归还名额（否则报名成功但名额被释放，会导致超卖）
+     */
+    @Test
+    void 报名事务提交时不应归还名额() {
+        when(activityMapper.selectById(1L)).thenReturn(buildRegisteringActivity(100));
+        when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(valueOperations.increment(anyString())).thenReturn(1L);
+        when(registrationMapper.insert(any(ActivityRegistration.class))).thenReturn(1);
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            activityService.register(1L);
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_COMMITTED));
+
+            verify(valueOperations, never()).decrement(anyString());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 }
