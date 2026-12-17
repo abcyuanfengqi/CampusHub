@@ -5,6 +5,14 @@ description: 维护架构文档（docs/architecture/）与后端代码一致性�
 
 # campus-arch-doc-sync
 
+## 可执行资产
+
+- `scripts/scan_controllers.py`：扫描全部 Controller，提取方法/路径/权限，
+  支持三种输出：默认 JSON（`--out` 可写文件）、`--format md` 输出 Markdown 表格、
+  `--baseline 旧清单.json` 输出新增/删除/未变差异。
+  用法：`python scripts/scan_controllers.py --out endpoints.json`
+  角色注解按"映射注解到本方法体左大括号"精确归属，不会把相邻方法的注解误配。
+
 ## 步骤
 
 1. 递归扫描 `backend/src/main/java/` 下所有 `*Controller.java`，用正则提取：

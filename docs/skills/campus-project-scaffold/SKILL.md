@@ -5,6 +5,14 @@ description: 为 CampusHub 后端（Spring Boot 3 + MyBatis-Plus）新增一个�
 
 # campus-project-scaffold
 
+## 可执行资产
+
+- `scripts/scaffold.py`：渲染入口，一条命令生成全部骨架文件。
+  用法：`python scripts/scaffold.py --module activity --entity Activity --table activity`
+  已存在的文件默认跳过，加 `--force` 才覆盖；`--root` 可指定项目根目录。
+- `templates/`：7 个代码模板（Entity/Mapper/Service/ServiceImpl/Controller/api.js/List.vue），
+  占位符为 `{{module}}`、`{{Entity}}`、`{{entity}}`、`{{Module}}`、`{{table}}`，修改模板即可调整生成风格。
+
 ## 输入
 
 - 模块名（小写，如 `activity`）

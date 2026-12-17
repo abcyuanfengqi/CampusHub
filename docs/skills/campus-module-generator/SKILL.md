@@ -5,6 +5,16 @@ description: 当需要"快速复刻一个类似模块"或"给现有模块增加�
 
 # campus-module-generator
 
+## 可执行资产
+
+- `scripts/gen_module.py`：复刻入口，读取参考模块并替换标识符生成目标模块。
+  用法：`python scripts/gen_module.py --ref club --target competition --ref-entity Club --target-entity Competition`
+  类名、模块名、驼峰变量（如 clubService）自动替换；表名与事件常量等字符串字面量无法推断，
+  脚本结束时会输出"人工确认清单"列出残留位置。
+- `scripts/check_layering.py`：分层依赖校验，禁止 Controller 直接依赖 Mapper、
+  禁止 entity 依赖 Spring/Web 注解，发现违规时退出码为 1，可用于提交前检查。
+- `templates/transition.java.tpl`：状态机集中流转方法模板。
+
 ## 输入
 
 - 参考模块名（如 `club`）

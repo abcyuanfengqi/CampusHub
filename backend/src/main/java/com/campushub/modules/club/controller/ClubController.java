@@ -39,8 +39,9 @@ public class ClubController {
         return Result.success(clubService.approve(id, pass, reason));
     }
 
-    /** 解散社团（状态机→DISBANDED） */
+    /** 解散社团（管理员，状态机→DISBANDED） */
     @PutMapping("/{id}/disband")
+    @RequireRole("ADMIN")
     public Result<Club> disband(@PathVariable Long id) {
         return Result.success(clubService.disband(id));
     }
