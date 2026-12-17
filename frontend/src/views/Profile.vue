@@ -249,12 +249,16 @@ const savePassword = async () => {
   if (!pwdForm.oldPassword || !pwdForm.newPassword) { ElMessage.warning('请填写原密码和新密码'); return }
   if (pwdForm.newPassword.length < 6) { ElMessage.warning('新密码至少 6 位'); return }
   if (pwdForm.newPassword !== pwdForm.confirm) { ElMessage.warning('两次输入的新密码不一致'); return }
+  if (pwdForm.newPassword === pwdForm.oldPassword) { ElMessage.warning('新密码不能与原密码相同'); return }
   await changePassword({ oldPassword: pwdForm.oldPassword, newPassword: pwdForm.newPassword })
-  ElMessage.success('密码修改成功')
-  showPwd.value = false
+  ElMessage.success('密码修改成功，请使用新密码重新登录')
   pwdForm.oldPassword = ''
   pwdForm.newPassword = ''
   pwdForm.confirm = ''
+  showPwd.value = false
+  // 后端已让旧 Token 失效，前端同步退出并回到登录页
+  userStore.logout()
+  router.push('/login')
 }
 
 onMounted(async () => {
