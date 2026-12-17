@@ -16,6 +16,7 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -104,7 +105,8 @@ public class SecondhandServiceImpl {
 
     public Page<SecondhandItem> page(int page, int size, String keyword, String category) {
         LambdaQueryWrapper<SecondhandItem> qw = new LambdaQueryWrapper<>();
-        qw.ne(SecondhandItem::getStatus, "OFF_SHELF");
+        // 用 IN 枚举替代 != 排除下架：可命中 idx_secondhand_status_time 索引（!= 在 MySQL 中通常退化为全表扫描）
+        qw.in(SecondhandItem::getStatus, List.of("ON_SALE", "RESERVED", "SOLD"));
         if (StringUtils.hasText(keyword)) {
             qw.like(SecondhandItem::getTitle, keyword);
         }

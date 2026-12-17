@@ -30,7 +30,9 @@ CREATE TABLE IF NOT EXISTS club (
   member_count INT DEFAULT 0 COMMENT '成员数',
   status VARCHAR(20) DEFAULT 'PENDING' COMMENT '状态: PENDING/APPROVED/REJECTED/DISBANDED',
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-  update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_club_status_category (status, category),
+  INDEX idx_club_leader (leader_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='社团表';
 
 -- 3. 社团成员表
@@ -42,7 +44,8 @@ CREATE TABLE IF NOT EXISTS club_member (
   status VARCHAR(20) DEFAULT 'PENDING' COMMENT '状态: PENDING/APPROVED/REJECTED',
   apply_reason VARCHAR(255) COMMENT '申请理由',
   join_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_club_user (club_id, user_id)
+  UNIQUE KEY uk_club_user (club_id, user_id),
+  INDEX idx_club_member_user (user_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='社团成员表';
 
 -- 4. 竞赛表
@@ -69,7 +72,8 @@ CREATE TABLE IF NOT EXISTS competition_team (
   member_count INT DEFAULT 1 COMMENT '当前成员数',
   max_members INT DEFAULT 5 COMMENT '最大人数',
   status VARCHAR(20) DEFAULT 'RECRUITING' COMMENT '状态: RECRUITING/FULL/REGISTERED/FINISHED',
-  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_team_competition (competition_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='竞赛队伍表';
 
 -- 6. 队伍成员表
@@ -79,7 +83,8 @@ CREATE TABLE IF NOT EXISTS team_member (
   user_id BIGINT NOT NULL COMMENT '用户ID',
   role VARCHAR(20) DEFAULT 'MEMBER' COMMENT '角色: LEADER/MEMBER',
   join_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_team_user (team_id, user_id)
+  UNIQUE KEY uk_team_user (team_id, user_id),
+  INDEX idx_team_member_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='队伍成员表';
 
 -- 7. 活动表
@@ -96,7 +101,9 @@ CREATE TABLE IF NOT EXISTS activity (
   cover_image VARCHAR(255) COMMENT '封面图',
   status VARCHAR(20) DEFAULT 'DRAFT' COMMENT '状态: DRAFT/PUBLISHED/REGISTERING/IN_PROGRESS/FINISHED/CANCELLED',
   organizer_id BIGINT COMMENT '组织者ID',
-  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_activity_status_start (status, start_time),
+  INDEX idx_activity_organizer (organizer_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='活动表';
 
 -- 8. 活动报名表
@@ -107,7 +114,8 @@ CREATE TABLE IF NOT EXISTS activity_registration (
   status VARCHAR(20) DEFAULT 'REGISTERED' COMMENT '状态: REGISTERED/CANCELLED/CHECKED_IN',
   register_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '报名时间',
   check_in_time DATETIME COMMENT '签到时间',
-  UNIQUE KEY uk_activity_user (activity_id, user_id)
+  UNIQUE KEY uk_activity_user (activity_id, user_id),
+  INDEX idx_reg_user (user_id, register_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='活动报名表';
 
 -- 9. 二手商品表
@@ -123,7 +131,9 @@ CREATE TABLE IF NOT EXISTS secondhand_item (
   buyer_id BIGINT COMMENT '买家ID',
   status VARCHAR(20) DEFAULT 'ON_SALE' COMMENT '状态: ON_SALE/RESERVED/SOLD/OFF_SHELF',
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-  update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_secondhand_status_time (status, create_time),
+  INDEX idx_secondhand_seller (seller_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='二手商品表';
 
 -- 10. 失物招领表
@@ -140,7 +150,9 @@ CREATE TABLE IF NOT EXISTS lost_found (
   finder_id BIGINT COMMENT '认领人ID',
   status VARCHAR(20) DEFAULT 'PENDING' COMMENT '状态: PENDING/CLAIMED/RESOLVED',
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-  update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_lostfound_status_time (status, create_time),
+  INDEX idx_lostfound_publisher (publisher_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='失物招领表';
 
 -- 11. 消息通知表
@@ -152,7 +164,8 @@ CREATE TABLE IF NOT EXISTS notification (
   type VARCHAR(30) COMMENT '类型: ACTIVITY_REMIND/CLUB_APPROVAL/SYSTEM/TRADE',
   ref_id BIGINT COMMENT '关联业务ID',
   is_read TINYINT DEFAULT 0 COMMENT '是否已读: 0未读 1已读',
-  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_notification_user_time (user_id, create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消息通知表';
 
 -- 12. 公告表
@@ -162,7 +175,8 @@ CREATE TABLE IF NOT EXISTS announcement (
   content TEXT COMMENT '公告内容',
   publisher_id BIGINT NOT NULL COMMENT '发布人ID',
   status VARCHAR(20) DEFAULT 'PUBLISHED' COMMENT '状态: DRAFT/PUBLISHED',
-  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_announcement_status_time (status, create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='公告表';
 
 -- 13. 活动签到表
@@ -172,7 +186,8 @@ CREATE TABLE IF NOT EXISTS activity_checkin (
   user_id BIGINT NOT NULL COMMENT '用户ID',
   checkin_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '签到时间',
   checkin_method VARCHAR(20) COMMENT '签到方式: QR_CODE/MANUAL',
-  UNIQUE KEY uk_activity_user (activity_id, user_id)
+  UNIQUE KEY uk_activity_user (activity_id, user_id),
+  INDEX idx_checkin_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='活动签到表';
 
 -- 14. 社团动态表
@@ -183,7 +198,8 @@ CREATE TABLE IF NOT EXISTS club_post (
   title VARCHAR(200) COMMENT '标题',
   content TEXT COMMENT '内容',
   images TEXT COMMENT '图片列表',
-  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_club_post_club (club_id, create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='社团动态表';
 
 -- 15. 收藏表
@@ -193,7 +209,8 @@ CREATE TABLE IF NOT EXISTS favorite (
   target_type VARCHAR(30) NOT NULL COMMENT '类型: ACTIVITY/SECONDHAND/LOST_FOUND',
   target_id BIGINT NOT NULL COMMENT '收藏对象ID',
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_user_type_target (user_id, target_type, target_id)
+  UNIQUE KEY uk_user_type_target (user_id, target_type, target_id),
+  INDEX idx_favorite_user (user_id, create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='收藏表';
 
 -- 16. 评论表
@@ -204,7 +221,8 @@ CREATE TABLE IF NOT EXISTS comment (
   target_id BIGINT NOT NULL COMMENT '评论对象ID',
   content TEXT NOT NULL COMMENT '评论内容',
   parent_id BIGINT DEFAULT 0 COMMENT '父评论ID',
-  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_comment_target (target_type, target_id, create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='评论表';
 
 -- 17. 文件表
@@ -215,7 +233,8 @@ CREATE TABLE IF NOT EXISTS file_info (
   file_size BIGINT COMMENT '文件大小(字节)',
   file_type VARCHAR(50) COMMENT '文件类型',
   uploader_id BIGINT COMMENT '上传人ID',
-  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_file_uploader (uploader_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='文件表';
 
 -- 18. 操作日志表
@@ -227,7 +246,8 @@ CREATE TABLE IF NOT EXISTS operation_log (
   method VARCHAR(200) COMMENT '请求方法',
   params TEXT COMMENT '请求参数',
   ip VARCHAR(50) COMMENT 'IP地址',
-  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_oplog_time (create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='操作日志表';
 
 -- 19. 数据统计宽表
