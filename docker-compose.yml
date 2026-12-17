@@ -1,8 +1,9 @@
 version: "3.8"
 
-# CampusHub 中间件编排：MySQL + Redis + RabbitMQ
-# 用途：本地开发/演示一键拉起依赖中间件（应用进程本身在宿主机运行）
-# 使用：docker compose up -d
+# CampusHub 全栈一键编排：MySQL + Redis + RabbitMQ + 后端 + 前端
+# 用法：docker compose up -d --build
+# 说明：账号密码与 application-dev.yml 的默认值保持一致（root/123456、guest/guest）
+#      生产环境请通过环境变量覆盖 DB_PASSWORD / JWT_SECRET 等敏感项
 
 services:
   mysql:
@@ -16,13 +17,14 @@ services:
       - "3306:3306"
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./docs/sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./docs/sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./docs/sql/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p123456"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: redis:7
@@ -47,7 +49,7 @@ services:
       TZ: Asia/Shanghai
     ports:
       - "5672:5672"      # AMQP 协议
-      - "15672:15672"    # 管理控制台
+      - "15672:15672"    # 管理控制台（guest/guest）
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -56,7 +58,40 @@ services:
       timeout: 10s
       retries: 5
 
+  backend:
+    build: ./backend
+    container_name: campushub-backend
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:mysql://mysql:3306/campus_hub?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      DB_USERNAME: root
+      DB_PASSWORD: "123456"
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      JWT_SECRET: ${JWT_SECRET:-campushub-docker-demo-secret-key-2026-change-me}
+      FILE_UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads-data:/app/uploads
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build: ./frontend
+    container_name: campushub-frontend
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
 volumes:
   mysql-data:
   redis-data:
   rabbitmq-data:
+  uploads-data:
