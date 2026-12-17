@@ -2,7 +2,9 @@ package com.campushub;
 
 import com.campushub.common.exception.BusinessException;
 import com.campushub.common.security.LoginAttemptService;
+import com.campushub.common.security.TokenStateService;
 import com.campushub.common.utils.JwtUtils;
+import com.campushub.common.utils.UserContext;
 import com.campushub.modules.user.dto.LoginDTO;
 import com.campushub.modules.user.dto.RegisterDTO;
 import com.campushub.modules.user.entity.User;
@@ -36,6 +38,7 @@ class UserLoginTest {
     @Mock UserMapper userMapper;
     @Mock JwtUtils jwtUtils;
     @Mock LoginAttemptService loginAttemptService;
+    @Mock TokenStateService tokenStateService;
 
     private PasswordEncoder passwordEncoder;
     private UserServiceImpl userService;
@@ -43,7 +46,7 @@ class UserLoginTest {
     @BeforeEach
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
-        userService = new UserServiceImpl(userMapper, jwtUtils, loginAttemptService, passwordEncoder);
+        userService = new UserServiceImpl(userMapper, jwtUtils, loginAttemptService, passwordEncoder, tokenStateService);
         when(jwtUtils.generateToken(anyLong(), anyString(), anyString())).thenReturn("mock-token");
     }
 
@@ -186,5 +189,78 @@ class UserLoginTest {
         assertTrue(stored.startsWith("$2"));
         assertTrue(passwordEncoder.matches("123456", stored));
         assertNotEquals("123456", stored);
+    }
+
+    @Test
+    @DisplayName("修改密码后 Token 版本号自增，旧 Token 自动作废")
+    void changePasswordBumpsTokenVersion() {
+        when(userMapper.selectById(1L)).thenReturn(bcryptUser("admin", "123456", 1));
+        UserContext.set(1L, "admin", "ADMIN");
+        try {
+            userService.changePassword("123456", "654321");
+            verify(tokenStateService, times(1)).bumpTokenVersion(1L);
+        } finally {
+            UserContext.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("新密码不能与原密码相同")
+    void changePasswordRejectsSamePassword() {
+        when(userMapper.selectById(1L)).thenReturn(bcryptUser("admin", "123456", 1));
+        UserContext.set(1L, "admin", "ADMIN");
+        try {
+            assertThrows(BusinessException.class, () -> userService.changePassword("123456", "123456"));
+            verify(tokenStateService, never()).bumpTokenVersion(anyLong());
+        } finally {
+            UserContext.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("管理员不能修改自己的角色，防止误操作锁死后台")
+    void adminCannotChangeOwnRole() {
+        UserContext.set(1L, "admin", "ADMIN");
+        try {
+            assertThrows(BusinessException.class, () -> userService.changeRole(1L, "STUDENT"));
+            verify(userMapper, never()).updateById(any());
+        } finally {
+            UserContext.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("禁用用户后写入 Redis 禁用标记，旧 Token 立即失效")
+    void disableUserWritesTokenState() {
+        User u = bcryptUser("student1", "123456", 1);
+        u.setId(2L);
+        when(userMapper.selectById(2L)).thenReturn(u);
+        UserContext.set(1L, "admin", "ADMIN");
+        try {
+            userService.changeStatus(2L, 0);
+            verify(tokenStateService, times(1)).disable(2L);
+        } finally {
+            UserContext.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("查看他人资料时隐藏邮箱、手机号、学号（隐私保护）")
+    void otherUserProfileMasksSensitiveFields() {
+        User u = bcryptUser("student1", "123456", 1);
+        u.setId(2L);
+        u.setEmail("student1@example.com");
+        u.setPhone("13800000000");
+        u.setStudentNo("S001");
+        when(userMapper.selectById(2L)).thenReturn(u);
+        UserContext.set(3L, "other", "STUDENT");
+        try {
+            UserVO vo = userService.getUserById(2L);
+            assertNull(vo.getEmail());
+            assertNull(vo.getPhone());
+            assertNull(vo.getStudentNo());
+        } finally {
+            UserContext.clear();
+        }
     }
 }

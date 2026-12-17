@@ -42,62 +42,78 @@ public class NotificationConsumer {
     }
 
     private void process(DomainEvent event) {
+        if (event == null || event.getEventId() == null) {
+            log.warn("收到空事件或缺少 eventId，已忽略");
+            return;
+        }
+        String idempotentKey = IDEMPOTENT_KEY_PREFIX + event.getEventId();
         // 幂等校验：同一 eventId 24 小时内只消费一次
         Boolean first = redisTemplate.opsForValue()
-                .setIfAbsent(IDEMPOTENT_KEY_PREFIX + event.getEventId(), "1", Duration.ofHours(24));
+                .setIfAbsent(idempotentKey, "1", Duration.ofHours(24));
         if (!Boolean.TRUE.equals(first)) {
             log.warn("重复事件已消费，跳过: {}", event.getEventId());
             return;
         }
         Map<String, Object> p = event.getPayload();
-        switch (event.getType()) {
-            case "REGISTRATION_EVENT" -> {
-                // payload 经 JSON 反序列化后数字是 Integer，统一用 event.getLong() 走 Number.longValue()
-                Long userId = event.getLong("userId");
-                notifyService.send(userId, "报名成功",
-                        "您已成功报名活动《" + p.get("activityTitle") + "》，请准时参加",
-                        "ACTIVITY_REMIND", event.getLong("activityId"));
-            }
-            case "CLUB_APPROVED_EVENT" -> {
-                Long leaderId = event.getLong("leaderId");
-                String result = (String) p.get("result");
-                String reason = p.get("reason") == null ? "" : p.get("reason").toString();
-                notifyService.send(leaderId, "社团审批结果",
-                        "您的社团《" + p.get("clubName") + "》已" + ("APPROVED".equals(result) ? "通过审批" : "被驳回" + reason),
-                        "CLUB_APPROVAL", event.getLong("clubId"));
-            }
-            case "CLUB_JOIN_EVENT" -> {
-                Long userId = event.getLong("userId");
-                String result = (String) p.get("result");
-                notifyService.send(userId, "入社申请结果",
-                        "您申请加入的社团《" + p.get("clubName") + "》" + ("APPROVED".equals(result) ? "已通过，欢迎加入" : "未通过，可完善申请理由后再次申请"),
-                        "CLUB_JOIN", event.getLong("clubId"));
-            }
-            case "TEAM_JOIN_EVENT" -> {
-                Long leaderId = event.getLong("leaderId");
-                notifyService.send(leaderId, "组队新成员",
-                        "队员 " + p.get("memberName") + " 加入了您的队伍《" + p.get("teamName") + "》",
-                        "TEAM", event.getLong("teamId"));
-            }
-            case "TRADE_EVENT" -> {
-                notifyService.send(event.getLong("sellerId"), "二手成交",
-                        "您发布的《" + p.get("title") + "》已成交", "TRADE", event.getLong("itemId"));
-                if (p.get("buyerId") != null) {
-                    notifyService.send(event.getLong("buyerId"), "交易成功",
-                            "您购买的《" + p.get("title") + "》已确认成交，请与卖家联系", "TRADE", event.getLong("itemId"));
+        try {
+            switch (event.getType()) {
+                case "REGISTRATION_EVENT" -> {
+                    // payload 经 JSON 反序列化后数字是 Integer，统一用 event.getLong() 走 Number.longValue()
+                    Long userId = event.getLong("userId");
+                    notifyService.send(userId, "报名成功",
+                            "您已成功报名活动《" + p.get("activityTitle") + "》，请准时参加",
+                            "ACTIVITY_REMIND", event.getLong("activityId"));
                 }
+                case "CLUB_APPROVED_EVENT" -> {
+                    Long leaderId = event.getLong("leaderId");
+                    String result = (String) p.get("result");
+                    String reason = p.get("reason") == null ? "" : p.get("reason").toString();
+                    notifyService.send(leaderId, "社团审批结果",
+                            "您的社团《" + p.get("clubName") + "》已" + ("APPROVED".equals(result) ? "通过审批" : "被驳回" + reason),
+                            "CLUB_APPROVAL", event.getLong("clubId"));
+                }
+                case "CLUB_JOIN_EVENT" -> {
+                    Long userId = event.getLong("userId");
+                    String result = (String) p.get("result");
+                    notifyService.send(userId, "入社申请结果",
+                            "您申请加入的社团《" + p.get("clubName") + "》" + ("APPROVED".equals(result) ? "已通过，欢迎加入" : "未通过，可完善申请理由后再次申请"),
+                            "CLUB_JOIN", event.getLong("clubId"));
+                }
+                case "TEAM_JOIN_EVENT" -> {
+                    Long leaderId = event.getLong("leaderId");
+                    notifyService.send(leaderId, "组队新成员",
+                            "队员 " + p.get("memberName") + " 加入了您的队伍《" + p.get("teamName") + "》",
+                            "TEAM", event.getLong("teamId"));
+                }
+                case "TRADE_EVENT" -> {
+                    notifyService.send(event.getLong("sellerId"), "二手成交",
+                            "您发布的《" + p.get("title") + "》已成交", "TRADE", event.getLong("itemId"));
+                    if (p.get("buyerId") != null) {
+                        notifyService.send(event.getLong("buyerId"), "交易成功",
+                                "您购买的《" + p.get("title") + "》已确认成交，请与卖家联系", "TRADE", event.getLong("itemId"));
+                    }
+                }
+                case "SECONDHAND_RESERVED_EVENT" -> {
+                    notifyService.send(event.getLong("sellerId"), "商品被预约",
+                            "您发布的《" + p.get("title") + "》有同学预约了，请及时确认成交",
+                            "SECONDHAND", event.getLong("itemId"));
+                }
+                case "LOSTFOUND_CLAIM_EVENT" -> {
+                    notifyService.send(event.getLong("publisherId"), "失物招领新进展",
+                            "您发布的《" + p.get("title") + "》已有人认领，请核实后结案",
+                            "LOST_FOUND", event.getLong("lostFoundId"));
+                }
+                default -> log.warn("未知事件类型: {}", event.getType());
             }
-            case "SECONDHAND_RESERVED_EVENT" -> {
-                notifyService.send(event.getLong("sellerId"), "商品被预约",
-                        "您发布的《" + p.get("title") + "》有同学预约了，请及时确认成交",
-                        "SECONDHAND", event.getLong("itemId"));
+        } catch (RuntimeException e) {
+            // 处理失败：释放幂等键，让 MQ 重试时能够重新消费（否则重试会被当成"重复事件"直接丢弃）
+            try {
+                redisTemplate.delete(idempotentKey);
+            } catch (Exception ignored) {
+                // 释放失败时依赖 24h TTL 自动过期
             }
-            case "LOSTFOUND_CLAIM_EVENT" -> {
-                notifyService.send(event.getLong("publisherId"), "失物招领新进展",
-                        "您发布的《" + p.get("title") + "》已有人认领，请核实后结案",
-                        "LOST_FOUND", event.getLong("lostFoundId"));
-            }
-            default -> log.warn("未知事件类型: {}", event.getType());
+            log.error("事件处理失败，已释放幂等键等待重试: eventId={}, error={}", event.getEventId(), e.getMessage());
+            throw e;
         }
     }
 }

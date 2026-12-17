@@ -1,5 +1,6 @@
 package com.campushub.common.interceptor;
 
+import com.campushub.common.security.TokenStateService;
 import com.campushub.common.utils.JwtUtils;
 import com.campushub.common.utils.UserContext;
 import io.jsonwebtoken.Claims;
@@ -15,12 +16,16 @@ import org.springframework.web.servlet.HandlerInterceptor;
  * JWT 认证拦截器
  * 从 Authorization: Bearer xxx 中解析 Token，填充 UserContext
  * 未携带或无效 Token 时返回 401
+ * <p>
+ * 除验签外还会查询 Redis 中的登录态辅助状态（{@link TokenStateService}）：
+ * 被禁用账号立即失效、改密后旧 Token 失效、管理员改角色即时生效。
  */
 @Component
 @RequiredArgsConstructor
 public class JwtAuthInterceptor implements HandlerInterceptor {
 
     private final JwtUtils jwtUtils;
+    private final TokenStateService tokenStateService;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
@@ -39,6 +44,23 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
             Long userId = claims.get("userId", Long.class);
             String username = claims.get("username", String.class);
             String role = claims.get("role", String.class);
+            // 1. 账号被管理员禁用 → 旧 Token 立即作废
+            if (tokenStateService.isDisabled(userId)) {
+                write401(response, "账号已被禁用，请联系管理员");
+                return false;
+            }
+            // 2. 修改密码后 Token 版本号自增，旧 Token 的 tv 与当前版本不一致 → 失效
+            Long tv = claims.get("tv", Long.class);
+            long tokenVersion = tv == null ? 0L : tv;
+            if (tokenVersion != tokenStateService.getTokenVersion(userId)) {
+                write401(response, "密码已修改，请重新登录");
+                return false;
+            }
+            // 3. 角色被管理员调整过 → 以最新角色为准
+            String overrideRole = tokenStateService.getRoleOverride(userId);
+            if (StringUtils.hasText(overrideRole)) {
+                role = overrideRole;
+            }
             UserContext.set(userId, username, role);
             return true;
         } catch (ExpiredJwtException e) {

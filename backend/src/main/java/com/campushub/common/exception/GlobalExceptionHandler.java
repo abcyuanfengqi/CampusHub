@@ -4,6 +4,7 @@ import com.campushub.common.result.Result;
 import com.campushub.common.result.ResultCode;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
@@ -101,6 +102,16 @@ public class GlobalExceptionHandler {
     public Result<Void> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
         log.warn("参数类型不匹配: name={}, value={}", e.getName(), e.getValue());
         return Result.fail(ResultCode.PARAM_ERROR.getCode(), "参数 " + e.getName() + " 类型不正确");
+    }
+
+    /**
+     * 唯一键冲突（并发重复提交：重复报名、重复入队、重复预约等）
+     * 数据库约束兜底触发，转成用户可读的 400，而不是 5000 系统错误
+     */
+    @ExceptionHandler(DuplicateKeyException.class)
+    public Result<Void> handleDuplicateKey(DuplicateKeyException e) {
+        log.warn("唯一键冲突: {}", e.getMessage());
+        return Result.fail(ResultCode.PARAM_ERROR.getCode(), "请勿重复提交（数据已存在）");
     }
 
     /**

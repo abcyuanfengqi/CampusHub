@@ -136,4 +136,16 @@ class NotificationConsumerTest {
         assertNull(event.getLong("d"));
         assertNull(event.getLong("not-exist"));
     }
+
+    @Test
+    @DisplayName("消费失败时释放幂等键，MQ 重试才能再次消费")
+    void failedConsumptionReleasesIdempotentKey() {
+        doThrow(new RuntimeException("模拟数据库异常"))
+                .when(notifyService).send(anyLong(), anyString(), anyString(), anyString(), anyLong());
+
+        DomainEvent event = integerPayloadEvent("retry-1");
+        assertThrows(RuntimeException.class, () -> consumer.onRegistration(event));
+
+        verify(redisTemplate, times(1)).delete("notify:event:retry-1");
+    }
 }

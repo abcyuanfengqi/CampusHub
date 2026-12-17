@@ -1,6 +1,7 @@
 package com.campushub.modules.club.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campushub.common.event.EventPublisher;
 import com.campushub.common.exception.BusinessException;
@@ -13,6 +14,7 @@ import com.campushub.modules.club.mapper.ClubMemberMapper;
 import com.campushub.modules.club.mapper.ClubPostMapper;
 import com.campushub.modules.club.service.ClubService;
 import com.campushub.modules.club.vo.ClubMemberVO;
+import com.campushub.modules.user.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +29,7 @@ import java.util.Map;
  * 社团模块服务（M2）
  * 状态机：PENDING → APPROVED / REJECTED → DISBANDED
  * 招新审批流：申请(PENDING) → 社长审批 → APPROVED / REJECTED
+ * 成员数采用 SQL 原子增减（member_count = member_count ± 1），避免并发审批丢更新
  */
 @Service
 @RequiredArgsConstructor
@@ -36,6 +39,7 @@ public class ClubServiceImpl implements ClubService {
     private final ClubMemberMapper clubMemberMapper;
     private final ClubPostMapper clubPostMapper;
     private final EventPublisher eventPublisher;
+    private final UserService userService;
 
     /** 当前操作者是否为该社团社长或管理员 */
     private boolean isLeaderOrAdmin(Club club) {
@@ -57,11 +61,16 @@ public class ClubServiceImpl implements ClubService {
         if (!StringUtils.hasText(club.getName())) {
             throw new BusinessException("社团名称不能为空");
         }
+        if (club.getName().trim().length() > 30) {
+            throw new BusinessException("社团名称不能超过 30 个字符");
+        }
         Long count = clubMapper.selectCount(
                 new LambdaQueryWrapper<Club>().eq(Club::getName, club.getName()));
         if (count > 0) {
             throw new BusinessException("社团名称已存在");
         }
+        club.setId(null);            // 防止前端传入 id 覆盖已有记录
+        club.setName(club.getName().trim());
         club.setMemberCount(1);
         club.setStatus("PENDING");
         club.setCreateTime(LocalDateTime.now());
@@ -88,6 +97,10 @@ public class ClubServiceImpl implements ClubService {
         club.setStatus(pass ? "APPROVED" : "REJECTED");
         club.setUpdateTime(LocalDateTime.now());
         clubMapper.updateById(club);
+        if (pass) {
+            // 社团获批后，创建人若还是普通学生，自动升级为社长角色（可发布竞赛等）
+            userService.promoteToClubLeader(club.getLeaderId());
+        }
         // 异步通知社长审批结果
         Map<String, Object> payload = new HashMap<>();
         payload.put("clubId", clubId);
@@ -126,10 +139,11 @@ public class ClubServiceImpl implements ClubService {
         if ("DISBANDED".equals(exist.getStatus())) {
             throw new BusinessException("社团已解散");
         }
-        // 不允许通过编辑接口篡改状态/成员数/社长
+        // 不允许通过编辑接口篡改状态/成员数/社长/创建时间
         club.setStatus(null);
         club.setMemberCount(null);
         club.setLeaderId(null);
+        club.setCreateTime(null);
         club.setUpdateTime(LocalDateTime.now());
         clubMapper.updateById(club);
         return getClub(club.getId());
@@ -177,6 +191,8 @@ public class ClubServiceImpl implements ClubService {
 
     @Override
     public List<ClubMemberVO> members(Long clubId) {
+        // 社团不存在时直接报错，而不是返回空列表误导前端
+        getClub(clubId);
         return clubMemberMapper.selectMemberVOByClubId(clubId);
     }
 
@@ -224,6 +240,9 @@ public class ClubServiceImpl implements ClubService {
         if (!isLeaderOrAdmin(club)) {
             throw new BusinessException("仅社长或管理员可审批入社申请");
         }
+        if (!"APPROVED".equals(club.getStatus())) {
+            throw new BusinessException("社团未处于正常状态，不能审批成员");
+        }
         ClubMember member = clubMemberMapper.selectById(memberId);
         if (member == null || !member.getClubId().equals(clubId)) {
             throw new BusinessException("成员记录不存在");
@@ -237,10 +256,12 @@ public class ClubServiceImpl implements ClubService {
         member.setStatus(pass ? "APPROVED" : "REJECTED");
         clubMemberMapper.updateById(member);
         if (pass) {
-            // 通过后才真正计入成员数
-            club.setMemberCount((club.getMemberCount() == null ? 0 : club.getMemberCount()) + 1);
-            club.setUpdateTime(LocalDateTime.now());
-            clubMapper.updateById(club);
+            // 通过后才真正计入成员数：SQL 原子 +1，避免并发审批丢更新
+            clubMapper.update(null,
+                    new UpdateWrapper<Club>()
+                            .eq("id", clubId)
+                            .setSql("member_count = IFNULL(member_count, 1) + 1")
+                            .set("update_time", LocalDateTime.now()));
         }
         // 异步通知申请人审批结果
         Map<String, Object> payload = new HashMap<>();
@@ -269,10 +290,12 @@ public class ClubServiceImpl implements ClubService {
         boolean wasApproved = "APPROVED".equals(member.getStatus());
         clubMemberMapper.deleteById(memberId);
         if (wasApproved) {
-            int now = club.getMemberCount() == null ? 1 : Math.max(1, club.getMemberCount() - 1);
-            club.setMemberCount(now);
-            club.setUpdateTime(LocalDateTime.now());
-            clubMapper.updateById(club);
+            // 原子 -1 且不低于 1（社长始终在社）
+            clubMapper.update(null,
+                    new UpdateWrapper<Club>()
+                            .eq("id", clubId)
+                            .setSql("member_count = GREATEST(IFNULL(member_count, 1) - 1, 1)")
+                            .set("update_time", LocalDateTime.now()));
         }
     }
 
@@ -292,12 +315,12 @@ public class ClubServiceImpl implements ClubService {
         }
         clubMemberMapper.deleteById(member.getId());
         if ("APPROVED".equals(member.getStatus())) {
-            Club club = getClub(clubId);
-            if (club.getMemberCount() != null && club.getMemberCount() > 1) {
-                club.setMemberCount(club.getMemberCount() - 1);
-                club.setUpdateTime(LocalDateTime.now());
-                clubMapper.updateById(club);
-            }
+            getClub(clubId);
+            clubMapper.update(null,
+                    new UpdateWrapper<Club>()
+                            .eq("id", clubId)
+                            .setSql("member_count = GREATEST(IFNULL(member_count, 1) - 1, 1)")
+                            .set("update_time", LocalDateTime.now()));
         }
     }
 

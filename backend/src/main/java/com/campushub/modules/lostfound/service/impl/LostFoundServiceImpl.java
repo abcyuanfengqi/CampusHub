@@ -34,10 +34,21 @@ public class LostFoundServiceImpl {
         if (!StringUtils.hasText(lf.getTitle())) {
             throw new BusinessException("物品名称不能为空");
         }
+        if (lf.getTitle().trim().length() > 50) {
+            throw new BusinessException("物品名称不能超过 50 个字符");
+        }
         if (!"LOST".equals(lf.getType()) && !"FOUND".equals(lf.getType())) {
             throw new BusinessException("类型只能是 LOST 或 FOUND");
         }
+        if (lf.getDescription() != null && lf.getDescription().length() > 1000) {
+            throw new BusinessException("描述不能超过 1000 字");
+        }
+        if (lf.getContact() != null && lf.getContact().trim().length() > 100) {
+            throw new BusinessException("联系方式不能超过 100 个字符");
+        }
+        lf.setId(null);                  // 防止前端传入 id 覆盖已有记录
         lf.setPublisherId(UserContext.getUserId());
+        lf.setFinderId(null);
         lf.setStatus("PENDING");
         lf.setCreateTime(LocalDateTime.now());
         lf.setUpdateTime(LocalDateTime.now());
@@ -49,6 +60,15 @@ public class LostFoundServiceImpl {
         if (lf.getId() == null) {
             throw new BusinessException("缺少记录ID");
         }
+        if (lf.getTitle() != null && (!StringUtils.hasText(lf.getTitle()) || lf.getTitle().trim().length() > 50)) {
+            throw new BusinessException("物品名称不能为空且不超过 50 个字符");
+        }
+        if (lf.getType() != null && !"LOST".equals(lf.getType()) && !"FOUND".equals(lf.getType())) {
+            throw new BusinessException("类型只能是 LOST 或 FOUND");
+        }
+        if (lf.getDescription() != null && lf.getDescription().length() > 1000) {
+            throw new BusinessException("描述不能超过 1000 字");
+        }
         LostFound exist = get(lf.getId());
         if (!UserContext.isAdmin() && !exist.getPublisherId().equals(UserContext.getUserId())) {
             throw new BusinessException("仅发布人可编辑");
@@ -59,6 +79,7 @@ public class LostFoundServiceImpl {
         lf.setPublisherId(null);
         lf.setStatus(null);
         lf.setFinderId(null);
+        lf.setCreateTime(null);
         lf.setUpdateTime(LocalDateTime.now());
         lostFoundMapper.updateById(lf);
         return get(lf.getId());

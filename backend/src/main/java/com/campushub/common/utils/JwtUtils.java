@@ -3,6 +3,8 @@ package com.campushub.common.utils;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import com.campushub.common.security.TokenStateService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -21,6 +23,12 @@ public class JwtUtils {
     @Value("${jwt.expire:7200000}")
     private Long expire;
 
+    /**
+     * 可选注入（单元测试直接 new JwtUtils() 时为 null，版本号按 0 处理）
+     */
+    @Autowired(required = false)
+    private TokenStateService tokenStateService;
+
     //`getKey()` 是把 `secret` 字符串转成加密密钥
     private SecretKey getKey() {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
@@ -32,6 +40,8 @@ public class JwtUtils {
         claims.put("userId", userId);
         claims.put("username", username);
         claims.put("role", role);
+        // tv：Token 版本号，修改密码后自增，旧 Token 自动失效
+        claims.put("tv", tokenStateService == null ? 0L : tokenStateService.getTokenVersion(userId));
         
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expire);

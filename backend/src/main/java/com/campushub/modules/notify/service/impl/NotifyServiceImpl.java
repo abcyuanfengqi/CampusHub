@@ -2,6 +2,7 @@ package com.campushub.modules.notify.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.campushub.common.exception.BusinessException;
 import com.campushub.modules.notify.entity.Announcement;
 import com.campushub.modules.notify.entity.Notification;
 import com.campushub.modules.notify.mapper.AnnouncementMapper;
@@ -10,6 +11,7 @@ import com.campushub.modules.notify.service.NotifyService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -81,6 +83,20 @@ public class NotifyServiceImpl implements NotifyService {
 
     @Override
     public Announcement publishAnnouncement(Announcement a) {
+        if (!StringUtils.hasText(a.getTitle())) {
+            throw new BusinessException("公告标题不能为空");
+        }
+        if (a.getTitle().trim().length() > 60) {
+            throw new BusinessException("公告标题不能超过 60 个字符");
+        }
+        if (!StringUtils.hasText(a.getContent())) {
+            throw new BusinessException("公告内容不能为空");
+        }
+        if (a.getContent().length() > 2000) {
+            throw new BusinessException("公告内容不能超过 2000 字");
+        }
+        a.setId(null);
+        a.setTitle(a.getTitle().trim());
         a.setStatus("PUBLISHED");
         a.setCreateTime(LocalDateTime.now());
         announcementMapper.insert(a);
@@ -89,10 +105,12 @@ public class NotifyServiceImpl implements NotifyService {
 
     @Override
     public List<Announcement> latestAnnouncements(int limit) {
+        // 限制 1~50，避免传入超大/负数 limit
+        int n = Math.min(Math.max(limit, 1), 50);
         return announcementMapper.selectList(
                 new LambdaQueryWrapper<Announcement>()
                         .eq(Announcement::getStatus, "PUBLISHED")
                         .orderByDesc(Announcement::getCreateTime)
-                        .last("LIMIT " + limit));
+                        .last("LIMIT " + n));
     }
 }

@@ -16,4 +16,6 @@ public interface UserService {
     void changeStatus(Long userId, Integer status);
     void changeRole(Long userId, String role);
     void changePassword(String oldPassword, String newPassword);
+    /** 社团审批通过后：若创建人仍是普通学生，则自动升级为社长角色（CLUB_LEADER） */
+    void promoteToClubLeader(Long userId);
 }

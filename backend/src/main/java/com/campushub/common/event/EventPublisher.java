@@ -62,8 +62,13 @@ public class EventPublisher {
             case "REGISTRATION_EVENT" -> ROUTE_REGISTRATION;
             case "CLUB_APPROVED_EVENT", "CLUB_JOIN_EVENT", "TEAM_JOIN_EVENT" -> ROUTE_CLUB;
             case "TRADE_EVENT", "SECONDHAND_RESERVED_EVENT", "LOSTFOUND_CLAIM_EVENT" -> ROUTE_TRADE;
-            default -> ROUTE_REGISTRATION;
+            default -> null;
         };
+        if (route == null) {
+            // 未知事件类型不投递，避免被错误路由到其他队列
+            log.warn("未知事件类型，已跳过发布: type={}", type);
+            return;
+        }
         DomainEvent event = DomainEvent.of(UUID.randomUUID().toString(), type, sourceUserId, payload);
         try {
             rabbitTemplate.convertAndSend(EXCHANGE, route, event);

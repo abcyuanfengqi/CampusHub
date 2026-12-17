@@ -14,12 +14,14 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.File;
 import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * 文件管理服务（M9）：本地存储 + 元数据落库
- * 安全：后缀与 Content-Type 双白名单；filePath 存相对 URL（/uploads/xxx），由 WebConfig 静态映射暴露
+ * 安全：后缀与 Content-Type 双白名单，且两者必须一一匹配；filePath 存相对 URL（/uploads/xxx），由 WebConfig 静态映射暴露
  */
 @Service
 @RequiredArgsConstructor
@@ -28,6 +30,14 @@ public class FileServiceImpl {
     private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "webp", "gif", "pdf");
     private static final Set<String> ALLOWED_CONTENT_TYPE = Set.of(
             "image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf");
+    /** 扩展名 → 允许的 Content-Type（防"改后缀"绕过：如把 .exe 改名 .jpg 但内容类型不对也会被拦） */
+    private static final Map<String, String> EXT_CONTENT_TYPE = Map.of(
+            "jpg", "image/jpeg",
+            "jpeg", "image/jpeg",
+            "png", "image/png",
+            "webp", "image/webp",
+            "gif", "image/gif",
+            "pdf", "application/pdf");
 
     private final FileInfoMapper fileInfoMapper;
 
@@ -52,10 +62,18 @@ public class FileServiceImpl {
         if (!ALLOWED_EXT.contains(suffix)) {
             throw new BusinessException("不支持的文件类型，仅允许 jpg/jpeg/png/webp/gif/pdf");
         }
-        // Content-Type 白名单
+        // Content-Type 白名单（部分浏览器对 jpg 会传 image/jpg，先归一化为 image/jpeg）
         String contentType = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
+        if ("image/jpg".equals(contentType)) {
+            contentType = "image/jpeg";
+        }
         if (!ALLOWED_CONTENT_TYPE.contains(contentType)) {
             throw new BusinessException("文件内容类型不合法: " + contentType);
+        }
+        // 扩展名与内容类型必须匹配，防止改后缀绕过白名单
+        String expectedType = EXT_CONTENT_TYPE.get(suffix);
+        if (!Objects.equals(expectedType, contentType)) {
+            throw new BusinessException("文件扩展名与内容类型不匹配，请确认文件未被篡改");
         }
         String storedName = UUID.randomUUID().toString().replace("-", "") + "." + suffix;
         try {
@@ -93,8 +111,8 @@ public class FileServiceImpl {
         if (info == null) {
             throw new BusinessException("文件不存在");
         }
-        // 资源归属校验：仅上传者或管理员可删除
-        if (!UserContext.isAdmin() && !info.getUploaderId().equals(UserContext.getUserId())) {
+        // 资源归属校验：仅上传者或管理员可删除（Objects.equals 避免历史数据 uploaderId 为空时 NPE）
+        if (!UserContext.isAdmin() && !Objects.equals(info.getUploaderId(), UserContext.getUserId())) {
             throw new BusinessException("仅上传者或管理员可删除文件");
         }
         try {

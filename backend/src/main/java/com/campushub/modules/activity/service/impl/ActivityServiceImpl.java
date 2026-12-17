@@ -15,6 +15,7 @@ import com.campushub.modules.activity.mapper.ActivityRegistrationMapper;
 import com.campushub.modules.activity.service.ActivityService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,11 +57,31 @@ public class ActivityServiceImpl implements ActivityService {
         }
     }
 
+    /** 活动时间与人数合法性校验 */
+    private void validateActivity(Activity a) {
+        if (a.getTitle() != null) {
+            if (!StringUtils.hasText(a.getTitle())) {
+                throw new BusinessException("活动标题不能为空");
+            }
+            if (a.getTitle().trim().length() > 60) {
+                throw new BusinessException("活动标题不能超过 60 个字符");
+            }
+        }
+        if (a.getStartTime() != null && a.getEndTime() != null && !a.getEndTime().isAfter(a.getStartTime())) {
+            throw new BusinessException("活动结束时间必须晚于开始时间");
+        }
+        if (a.getMaxParticipants() != null && a.getMaxParticipants() <= 0) {
+            throw new BusinessException("最大参与人数必须大于 0");
+        }
+    }
+
     @Override
     public Activity createActivity(Activity activity) {
         if (!StringUtils.hasText(activity.getTitle())) {
             throw new BusinessException("活动标题不能为空");
         }
+        validateActivity(activity);
+        activity.setId(null);            // 防止前端传入 id 覆盖已有记录
         activity.setOrganizerId(UserContext.getUserId());
         activity.setStatus("DRAFT");
         activity.setCurrentParticipants(0);
@@ -108,6 +129,13 @@ public class ActivityServiceImpl implements ActivityService {
         }
         a.setStatus("CANCELLED");
         activityMapper.updateById(a);
+        // 清理 Redis 中的报名计数与签到码，避免取消后仍可凭旧签到码核销
+        try {
+            redisTemplate.delete(COUNT_KEY_PREFIX + id);
+            redisTemplate.delete(CHECKIN_CODE_PREFIX + id);
+        } catch (Exception e) {
+            log.warn("取消活动时清理 Redis 缓存失败: activityId={}, error={}", id, e.getMessage());
+        }
         return a;
     }
 
@@ -129,10 +157,15 @@ public class ActivityServiceImpl implements ActivityService {
     public Activity updateActivity(Activity activity) {
         Activity exist = getActivity(activity.getId());
         requireOrganizerOrAdmin(exist);
+        if ("CANCELLED".equals(exist.getStatus()) || "FINISHED".equals(exist.getStatus())) {
+            throw new BusinessException("活动已结束或已取消，不可编辑");
+        }
+        validateActivity(activity);
         // 状态只允许通过状态机接口流转，编辑接口不能直接篡改
         activity.setStatus(null);
         activity.setCurrentParticipants(null);
         activity.setOrganizerId(null);
+        activity.setCreateTime(null);
         activityMapper.updateById(activity);
         return getActivity(activity.getId());
     }
@@ -144,7 +177,14 @@ public class ActivityServiceImpl implements ActivityService {
             qw.like(Activity::getTitle, keyword);
         }
         if (StringUtils.hasText(status)) {
+            if ("DRAFT".equals(status) && !UserContext.isAdmin()) {
+                // 草稿属于未公开内容：普通用户只能查看自己发布的草稿
+                qw.eq(Activity::getOrganizerId, UserContext.getUserId());
+            }
             qw.eq(Activity::getStatus, status);
+        } else {
+            // 列表默认不展示草稿（组织者可在"我的活动"中查看）
+            qw.ne(Activity::getStatus, "DRAFT");
         }
         qw.orderByDesc(Activity::getCreateTime);
         return activityMapper.selectPage(new Page<>(page, size), qw);
@@ -155,6 +195,12 @@ public class ActivityServiceImpl implements ActivityService {
         Activity a = activityMapper.selectById(id);
         if (a == null) {
             throw new BusinessException("活动不存在");
+        }
+        // 草稿仅组织者本人和管理员可见
+        if ("DRAFT".equals(a.getStatus())
+                && !UserContext.isAdmin()
+                && !a.getOrganizerId().equals(UserContext.getUserIdOrNull())) {
+            throw new BusinessException("活动不存在或尚未发布");
         }
         return a;
     }
@@ -199,6 +245,12 @@ public class ActivityServiceImpl implements ActivityService {
             });
         }
 
+        if (a.getMaxParticipants() != null && a.getMaxParticipants() <= 0) {
+            if (!txActive) {
+                redisTemplate.opsForValue().decrement(countKey);
+            }
+            throw new BusinessException("名额已满");
+        }
         if (a.getMaxParticipants() != null && current != null && current > a.getMaxParticipants()) {
             if (!txActive) {
                 redisTemplate.opsForValue().decrement(countKey);
@@ -210,19 +262,26 @@ public class ActivityServiceImpl implements ActivityService {
                 new UpdateWrapper<Activity>()
                         .eq("id", activityId)
                         .set("current_participants", current));
-        // 5. 写报名记录
-        if (exist == null) {
-            ActivityRegistration reg = new ActivityRegistration();
-            reg.setActivityId(activityId);
-            reg.setUserId(userId);
-            reg.setStatus("REGISTERED");
-            reg.setRegisterTime(LocalDateTime.now());
-            registrationMapper.insert(reg);
-        } else {
-            exist.setStatus("REGISTERED");
-            exist.setRegisterTime(LocalDateTime.now());
-            exist.setCheckInTime(null);
-            registrationMapper.updateById(exist);
+        // 5. 写报名记录（并发双击时由唯一键 uk_activity_user 兜底，转为友好提示）
+        try {
+            if (exist == null) {
+                ActivityRegistration reg = new ActivityRegistration();
+                reg.setActivityId(activityId);
+                reg.setUserId(userId);
+                reg.setStatus("REGISTERED");
+                reg.setRegisterTime(LocalDateTime.now());
+                registrationMapper.insert(reg);
+            } else {
+                exist.setStatus("REGISTERED");
+                exist.setRegisterTime(LocalDateTime.now());
+                exist.setCheckInTime(null);
+                registrationMapper.updateById(exist);
+            }
+        } catch (DuplicateKeyException e) {
+            if (!txActive) {
+                redisTemplate.opsForValue().decrement(countKey);
+            }
+            throw new BusinessException("您已报名该活动，请勿重复提交");
         }
         // 6. 异步发布事件（通知，L7时序图）
         Map<String, Object> payload = new HashMap<>();
@@ -241,12 +300,21 @@ public class ActivityServiceImpl implements ActivityService {
     @Transactional
     public void cancelRegistration(Long activityId) {
         Activity a = getActivity(activityId);
+        if (!"REGISTERING".equals(a.getStatus())) {
+            throw new BusinessException("活动当前不在报名阶段，不能取消报名");
+        }
         Long userId = UserContext.getUserId();
         ActivityRegistration reg = registrationMapper.selectOne(
                 new LambdaQueryWrapper<ActivityRegistration>()
                         .eq(ActivityRegistration::getActivityId, activityId)
                         .eq(ActivityRegistration::getUserId, userId));
-        if (reg == null || !"REGISTERED".equals(reg.getStatus())) {
+        if (reg == null) {
+            throw new BusinessException("未找到有效报名记录");
+        }
+        if ("CHECKED_IN".equals(reg.getStatus())) {
+            throw new BusinessException("已签到的报名不能取消");
+        }
+        if (!"REGISTERED".equals(reg.getStatus())) {
             throw new BusinessException("未找到有效报名记录");
         }
         reg.setStatus("CANCELLED");
@@ -316,7 +384,12 @@ public class ActivityServiceImpl implements ActivityService {
         ck.setUserId(userId);
         ck.setCheckinTime(LocalDateTime.now());
         ck.setCheckinMethod("QR_CODE");
-        checkinMapper.insert(ck);
+        try {
+            checkinMapper.insert(ck);
+        } catch (DuplicateKeyException e) {
+            // 并发重复提交：唯一键 uk_activity_user 兜底
+            throw new BusinessException("已签到，请勿重复");
+        }
         // 更新报名状态为 CHECKED_IN
         registrationMapper.update(null,
                 new UpdateWrapper<ActivityRegistration>()

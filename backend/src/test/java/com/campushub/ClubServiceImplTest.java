@@ -1,6 +1,7 @@
 package com.campushub;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.campushub.common.event.EventPublisher;
 import com.campushub.common.exception.BusinessException;
 import com.campushub.common.utils.UserContext;
@@ -10,6 +11,7 @@ import com.campushub.modules.club.mapper.ClubMapper;
 import com.campushub.modules.club.mapper.ClubMemberMapper;
 import com.campushub.modules.club.mapper.ClubPostMapper;
 import com.campushub.modules.club.service.impl.ClubServiceImpl;
+import com.campushub.modules.user.service.UserService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,12 +39,13 @@ class ClubServiceImplTest {
     @Mock ClubMemberMapper clubMemberMapper;
     @Mock ClubPostMapper clubPostMapper;
     @Mock EventPublisher eventPublisher;
+    @Mock UserService userService;
 
     private ClubServiceImpl clubService;
 
     @BeforeEach
     void setUp() {
-        clubService = new ClubServiceImpl(clubMapper, clubMemberMapper, clubPostMapper, eventPublisher);
+        clubService = new ClubServiceImpl(clubMapper, clubMemberMapper, clubPostMapper, eventPublisher, userService);
         UserContext.set(1L, "leader", "CLUB_LEADER");
     }
 
@@ -141,7 +144,7 @@ class ClubServiceImplTest {
     }
 
     @Test
-    @DisplayName("社长通过入社申请后成员数 +1 并通知申请人")
+    @DisplayName("社长通过入社申请后成员数原子 +1 并通知申请人")
     void approveMemberIncrementsCountAndNotifies() {
         Club c = club(1L, "APPROVED", 1L);
         when(clubMapper.selectById(1L)).thenReturn(c);
@@ -156,7 +159,23 @@ class ClubServiceImplTest {
         clubService.approveMember(1L, 5L, true);
 
         assertEquals("APPROVED", m.getStatus());
-        assertEquals(Integer.valueOf(2), c.getMemberCount());
+        // 成员数改用 SQL 原子自增（member_count = member_count + 1），不再读改写实体
+        verify(clubMapper, times(1)).update(org.mockito.ArgumentMatchers.isNull(), any(UpdateWrapper.class));
         verify(eventPublisher, times(1)).publish(eq("CLUB_JOIN_EVENT"), eq(2L), any());
+    }
+
+    @Test
+    @DisplayName("社团审批通过后自动把创建人升级为社长角色")
+    void approveClubPromotesLeaderRole() {
+        when(clubMapper.selectById(1L)).thenReturn(club(1L, "PENDING", 7L));
+        clubService.approve(1L, true, "同意");
+        verify(userService, times(1)).promoteToClubLeader(7L);
+    }
+
+    @Test
+    @DisplayName("社团未处于 APPROVED 状态时不能审批成员")
+    void approveMemberRejectedWhenClubNotApproved() {
+        when(clubMapper.selectById(1L)).thenReturn(club(1L, "PENDING", 1L));
+        assertThrows(BusinessException.class, () -> clubService.approveMember(1L, 5L, true));
     }
 }

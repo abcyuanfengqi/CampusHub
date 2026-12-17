@@ -13,9 +13,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 二手闲置服务（M6）
@@ -26,18 +28,52 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SecondhandServiceImpl {
 
+    /** 允许的成色取值（与前端下拉保持一致） */
+    private static final Set<String> CONDITIONS = Set.of("全新", "九五新", "九成新", "八成新");
+    private static final BigDecimal MAX_PRICE = new BigDecimal("999999");
+
     private final SecondhandItemMapper itemMapper;
     private final EventPublisher eventPublisher;
 
-    public SecondhandItem publish(SecondhandItem item) {
-        if (!StringUtils.hasText(item.getTitle())) {
-            throw new BusinessException("商品标题不能为空");
+    /** 展示字段合法性校验（price 可为空 = 不校验） */
+    private void validateFields(SecondhandItem item) {
+        if (item.getTitle() != null) {
+            if (!StringUtils.hasText(item.getTitle())) {
+                throw new BusinessException("商品标题不能为空");
+            }
+            if (item.getTitle().trim().length() > 50) {
+                throw new BusinessException("商品标题不能超过 50 个字符");
+            }
         }
+        if (item.getPrice() != null) {
+            if (item.getPrice().compareTo(BigDecimal.ZERO) < 0) {
+                throw new BusinessException("商品价格不能为负数");
+            }
+            if (item.getPrice().compareTo(MAX_PRICE) > 0) {
+                throw new BusinessException("商品价格超出上限（999999 元）");
+            }
+        }
+        if (StringUtils.hasText(item.getConditionLevel()) && !CONDITIONS.contains(item.getConditionLevel())) {
+            throw new BusinessException("成色只能填写：全新 / 九五新 / 九成新 / 八成新");
+        }
+        if (item.getDescription() != null && item.getDescription().length() > 1000) {
+            throw new BusinessException("商品描述不能超过 1000 字");
+        }
+    }
+
+    public SecondhandItem publish(SecondhandItem item) {
+        validateFields(item);
+        if (item.getPrice() == null) {
+            throw new BusinessException("商品价格不能为空");
+        }
+        item.setId(null);                // 防止前端传入 id 覆盖已有记录
         item.setSellerId(UserContext.getUserId());
+        item.setBuyerId(null);
         item.setStatus("ON_SALE");
         if (!StringUtils.hasText(item.getConditionLevel())) {
             item.setConditionLevel("九成新");
         }
+        item.setTitle(item.getTitle().trim());
         item.setCreateTime(LocalDateTime.now());
         item.setUpdateTime(LocalDateTime.now());
         itemMapper.insert(item);
@@ -48,6 +84,7 @@ public class SecondhandServiceImpl {
         if (item.getId() == null) {
             throw new BusinessException("缺少商品ID");
         }
+        validateFields(item);
         SecondhandItem exist = get(item.getId());
         if (!UserContext.isAdmin() && !exist.getSellerId().equals(UserContext.getUserId())) {
             throw new BusinessException("仅卖家可编辑商品");
@@ -55,10 +92,11 @@ public class SecondhandServiceImpl {
         if ("SOLD".equals(exist.getStatus())) {
             throw new BusinessException("已售出商品不可编辑");
         }
-        // 编辑接口只允许改展示类字段，状态/卖家/买家不可篡改
+        // 编辑接口只允许改展示类字段，状态/卖家/买家/创建时间不可篡改
         item.setStatus(null);
         item.setSellerId(null);
         item.setBuyerId(null);
+        item.setCreateTime(null);
         item.setUpdateTime(LocalDateTime.now());
         itemMapper.updateById(item);
         return get(item.getId());

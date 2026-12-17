@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campushub.common.exception.BusinessException;
 import com.campushub.common.result.ResultCode;
 import com.campushub.common.security.LoginAttemptService;
+import com.campushub.common.security.TokenStateService;
 import com.campushub.common.utils.JwtUtils;
 import com.campushub.common.utils.UserContext;
 import com.campushub.modules.user.dto.LoginDTO;
@@ -19,14 +20,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
 import org.springframework.util.StringUtils;
 
+import java.util.regex.Pattern;
+
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
+
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^$|^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^$|^1[3-9]\\d{9}$");
 
     private final UserMapper userMapper;
     private final JwtUtils jwtUtils;
     private final LoginAttemptService loginAttemptService;
     private final PasswordEncoder passwordEncoder;
+    private final TokenStateService tokenStateService;
 
     @Override
     public UserVO login(LoginDTO dto) {
@@ -107,7 +114,8 @@ public class UserServiceImpl implements UserService {
         User user = new User();
         user.setUsername(dto.getUsername());
         user.setPassword(passwordEncoder.encode(dto.getPassword()));
-        user.setNickname(dto.getNickname());
+        // 昵称未填时默认使用用户名，避免前端展示空昵称
+        user.setNickname(StringUtils.hasText(dto.getNickname()) ? dto.getNickname().trim() : dto.getUsername());
         user.setEmail(dto.getEmail());
         user.setPhone(dto.getPhone());
         user.setRole("STUDENT");
@@ -137,7 +145,15 @@ public class UserServiceImpl implements UserService {
         if (user == null) {
             throw new BusinessException("用户不存在");
         }
-        return convertToVO(user, null);
+        UserVO vo = convertToVO(user, null);
+        // 隐私保护：非本人且非管理员查看时，隐藏邮箱、手机号、学号等敏感字段
+        boolean self = id.equals(UserContext.getUserIdOrNull());
+        if (!self && !UserContext.isAdmin()) {
+            vo.setEmail(null);
+            vo.setPhone(null);
+            vo.setStudentNo(null);
+        }
+        return vo;
     }
 
     @Override
@@ -147,11 +163,31 @@ public class UserServiceImpl implements UserService {
         if (exist == null) {
             throw new BusinessException("用户不存在");
         }
+        // 字段合法性校验（与注册时的规则保持一致）
+        if (user.getNickname() != null && user.getNickname().trim().length() > 20) {
+            throw new BusinessException("昵称最长 20 个字符");
+        }
+        if (user.getEmail() != null && !EMAIL_PATTERN.matcher(user.getEmail().trim()).matches()) {
+            throw new BusinessException("邮箱格式不正确");
+        }
+        if (user.getPhone() != null && !PHONE_PATTERN.matcher(user.getPhone().trim()).matches()) {
+            throw new BusinessException("手机号格式不正确");
+        }
+        if (user.getDepartment() != null && user.getDepartment().trim().length() > 30) {
+            throw new BusinessException("院系名称最长 30 个字符");
+        }
+        if (user.getStudentNo() != null && user.getStudentNo().trim().length() > 20) {
+            throw new BusinessException("学号最长 20 个字符");
+        }
+        if (user.getSkills() != null && user.getSkills().trim().length() > 100) {
+            throw new BusinessException("技能标签最长 100 个字符");
+        }
         user.setId(userId);
         user.setPassword(null);          // 不允许通过此接口改密码
         user.setUsername(null);          // 用户名不可改
         user.setRole(null);
         user.setStatus(null);
+        user.setCreateTime(null);
         userMapper.updateById(user);
         return convertToVO(userMapper.selectById(userId), null);
     }
@@ -171,28 +207,42 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void changeStatus(Long userId, Integer status) {
+        if (status == null || (status != 0 && status != 1)) {
+            throw new BusinessException("状态值不合法（0=禁用，1=启用）");
+        }
         User user = userMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException("用户不存在");
         }
-        if (userId.equals(UserContext.getUserId()) && status != null && status == 0) {
+        if (userId.equals(UserContext.getUserId()) && status == 0) {
             throw new BusinessException("不能禁用当前登录的管理员账号");
         }
         user.setStatus(status);
         userMapper.updateById(user);
+        // 禁用后旧 Token 立即失效；重新启用时清除禁用标记
+        if (status == 0) {
+            tokenStateService.disable(userId);
+        } else {
+            tokenStateService.enable(userId);
+        }
     }
 
     @Override
     public void changeRole(Long userId, String role) {
+        if (!"ADMIN".equals(role) && !"STUDENT".equals(role) && !"CLUB_LEADER".equals(role)) {
+            throw new BusinessException("角色不合法");
+        }
+        if (userId.equals(UserContext.getUserId())) {
+            throw new BusinessException("不能修改自己的角色，请让其他管理员操作");
+        }
         User user = userMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException("用户不存在");
         }
-        if (!"ADMIN".equals(role) && !"STUDENT".equals(role) && !"CLUB_LEADER".equals(role)) {
-            throw new BusinessException("角色不合法");
-        }
         user.setRole(role);
         userMapper.updateById(user);
+        // 角色即时生效：拦截器优先读取此覆盖值，无需用户重新登录
+        tokenStateService.overrideRole(userId, role);
     }
 
     @Override
@@ -215,8 +265,27 @@ public class UserServiceImpl implements UserService {
         if (!matched) {
             throw new BusinessException("原密码不正确");
         }
+        if (oldPassword.equals(newPassword)) {
+            throw new BusinessException("新密码不能与原密码相同");
+        }
         user.setPassword(passwordEncoder.encode(newPassword));
         userMapper.updateById(user);
+        // 改密后 Token 版本号自增，此前签发的 Token 全部作废，前端需重新登录
+        tokenStateService.bumpTokenVersion(userId);
+    }
+
+    @Override
+    public void promoteToClubLeader(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        User user = userMapper.selectById(userId);
+        if (user == null || !"STUDENT".equals(user.getRole())) {
+            return;
+        }
+        user.setRole("CLUB_LEADER");
+        userMapper.updateById(user);
+        tokenStateService.overrideRole(userId, "CLUB_LEADER");
     }
 
     private UserVO convertToVO(User user, String token) {

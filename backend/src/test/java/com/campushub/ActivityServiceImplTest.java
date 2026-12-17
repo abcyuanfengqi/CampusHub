@@ -264,4 +264,40 @@ class ActivityServiceImplTest {
             TransactionSynchronizationManager.clearSynchronization();
         }
     }
+
+    @Test
+    @DisplayName("活动不在报名阶段时不能取消报名")
+    void cancelRegistrationRejectedWhenNotRegistering() {
+        Activity a = buildRegisteringActivity(100);
+        a.setStatus("IN_PROGRESS");
+        when(activityMapper.selectById(1L)).thenReturn(a);
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> activityService.cancelRegistration(1L));
+        assertTrue(e.getMessage().contains("不在报名阶段"));
+        verify(registrationMapper, never()).updateById(any());
+    }
+
+    @Test
+    @DisplayName("已签到的报名不能取消")
+    void cancelRegistrationRejectedWhenCheckedIn() {
+        Activity a = buildRegisteringActivity(100);
+        when(activityMapper.selectById(1L)).thenReturn(a);
+        ActivityRegistration reg = new ActivityRegistration();
+        reg.setStatus("CHECKED_IN");
+        when(registrationMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(reg);
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> activityService.cancelRegistration(1L));
+        assertTrue(e.getMessage().contains("已签到"));
+    }
+
+    @Test
+    @DisplayName("草稿活动对非组织者不可见（未发布内容不外泄）")
+    void draftActivityHiddenFromNonOrganizer() {
+        Activity a = buildRegisteringActivity(100);
+        a.setStatus("DRAFT");
+        a.setOrganizerId(99L);
+        when(activityMapper.selectById(1L)).thenReturn(a);
+        BusinessException e = assertThrows(BusinessException.class, () -> activityService.getActivity(1L));
+        assertTrue(e.getMessage().contains("尚未发布"));
+    }
 }

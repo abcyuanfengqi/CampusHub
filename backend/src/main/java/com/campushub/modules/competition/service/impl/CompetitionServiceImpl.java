@@ -46,6 +46,21 @@ public class CompetitionServiceImpl implements CompetitionService {
         if (!StringUtils.hasText(c.getName())) {
             throw new BusinessException("竞赛名称不能为空");
         }
+        if (c.getName().trim().length() > 60) {
+            throw new BusinessException("竞赛名称不能超过 60 个字符");
+        }
+        if (StringUtils.hasText(c.getLevel()) && !List.of("SCHOOL", "PROVINCE", "NATIONAL").contains(c.getLevel())) {
+            throw new BusinessException("竞赛级别不合法（仅支持 SCHOOL / PROVINCE / NATIONAL）");
+        }
+        if (c.getStartDate() != null && c.getEndDate() != null && c.getEndDate().isBefore(c.getStartDate())) {
+            throw new BusinessException("竞赛结束日期不能早于开始日期");
+        }
+        if (c.getRegisterDeadline() != null && c.getStartDate() != null
+                && c.getRegisterDeadline().isAfter(c.getStartDate())) {
+            throw new BusinessException("报名截止日期不能晚于竞赛开始日期");
+        }
+        c.setId(null);                  // 防止前端传入 id 覆盖已有记录
+        c.setName(c.getName().trim());
         c.setStatus("RECRUITING");
         c.setCreateTime(LocalDateTime.now());
         competitionMapper.insert(c);
@@ -93,6 +108,10 @@ public class CompetitionServiceImpl implements CompetitionService {
             throw new BusinessException("队伍名称不能为空");
         }
         Long userId = UserContext.getUserId();
+        // 一人一赛只能在一支队伍：已加入其他队伍时不能重复建队
+        if (teamMapper.countUserTeamsInCompetition(competitionId, userId) > 0) {
+            throw new BusinessException("您已参加该竞赛的队伍，不能重复创建或加入");
+        }
         Long count = teamMapper.selectCount(
                 new LambdaQueryWrapper<CompetitionTeam>()
                         .eq(CompetitionTeam::getCompetitionId, competitionId)
@@ -102,11 +121,13 @@ public class CompetitionServiceImpl implements CompetitionService {
         }
         CompetitionTeam team = new CompetitionTeam();
         team.setCompetitionId(competitionId);
-        team.setName(name);
+        team.setName(name.trim());
         team.setLeaderId(userId);
         team.setDescription(description);
         team.setMemberCount(1);
-        team.setMaxMembers(maxMembers > 0 ? maxMembers : 5);
+        // 队伍规模限制在 2~20 人，避免异常值
+        int size = maxMembers > 0 ? Math.min(Math.max(maxMembers, 2), 20) : 5;
+        team.setMaxMembers(size);
         team.setStatus("RECRUITING");
         team.setCreateTime(LocalDateTime.now());
         teamMapper.insert(team);
@@ -147,6 +168,10 @@ public class CompetitionServiceImpl implements CompetitionService {
                         .eq(TeamMember::getUserId, userId));
         if (count > 0) {
             throw new BusinessException("已在该队伍中（唯一键防重复）");
+        }
+        // 一人一赛只能加入一支队伍：已在本竞赛其他队伍中则拒绝
+        if (teamMapper.countUserTeamsInCompetition(team.getCompetitionId(), userId) > 0) {
+            throw new BusinessException("您已参加该竞赛的其他队伍，不能重复加入");
         }
         if (team.getMemberCount() >= team.getMaxMembers()) {
             throw new BusinessException("队伍已满员");
@@ -194,6 +219,13 @@ public class CompetitionServiceImpl implements CompetitionService {
         }
         if ("LEADER".equals(member.getRole())) {
             throw new BusinessException("队长不可退出，可解散队伍");
+        }
+        CompetitionTeam checkTeam = teamMapper.selectById(teamId);
+        if (checkTeam != null) {
+            Competition comp = competitionMapper.selectById(checkTeam.getCompetitionId());
+            if (comp != null && !"RECRUITING".equals(comp.getStatus())) {
+                throw new BusinessException("竞赛已开始或结束，不能再退出队伍");
+            }
         }
         memberMapper.deleteById(member.getId());
         CompetitionTeam team = teamMapper.selectById(teamId);
