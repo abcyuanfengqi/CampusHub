@@ -1,0 +1,51 @@
+# CampusHub Helm values
+# 敏感信息一律不落默认值：部署时用 --set secrets.dbPassword=... 或已有 Secret 注入
+replicaCount: 2
+
+image:
+  backend: ghcr.io/abcyuanfengqi/campushub-backend:1.0.0
+  frontend: ghcr.io/abcyuanfengqi/campushub-frontend:1.0.0
+  pullPolicy: IfNotPresent
+
+service:
+  backendPort: 8080
+  frontendPort: 80
+
+ingress:
+  enabled: true
+  className: nginx
+  host: campushub.example.com
+  tlsSecret: campushub-tls
+
+resources:
+  backend:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+  frontend:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+
+# 外部托管中间件（生产建议用托管 MySQL/Redis/RabbitMQ，Chart 内不部署有状态副本）
+external:
+  dbUrl: jdbc:mysql://mysql.campushub.svc.cluster.local:3306/campus_hub?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+  dbUsername: campushub
+  redisHost: redis.campushub.svc.cluster.local
+  rabbitmqHost: rabbitmq.campushub.svc.cluster.local
+
+# 以下为必填密钥（无默认值，空值会渲染失败以提醒注入）
+secrets:
+  dbPassword: ""
+  redisPassword: ""
+  rabbitmqPassword: ""
+  jwtSecret: ""
+
+persistence:
+  uploadDir: /var/lib/campushub/uploads
+  storageClass: standard
+  size: 5Gi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70

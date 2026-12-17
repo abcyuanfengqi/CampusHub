@@ -1,0 +1,18 @@
+@startuml R1-进程服务视图
+title 图 7-1 运行时进程/服务视图
+node "JVM（backend，单实例）" {
+  component "Tomcat 线程池\n(HTTP :8080/api)" as T
+  component "ScheduledTasks 定时线程\n(每分钟状态流转; 00:05 统计; 00:10 归档)" as SCH
+  component "MQ 监听容器\n(queue.campus.registration/club/trade)" as LIS
+  component "Common ForkJoinPool / Async" as ASY
+}
+node "MySQL 8.0 进程 :3306" as DB
+node "Redis 进程 :6379" as RD
+node "RabbitMQ :5672 / :15672" as MQ
+T --> DB : JDBC(HikariCP 连接池)
+T --> RD : Lettuce
+T --> MQ : 发布事件(事务提交后)
+SCH --> DB
+LIS --> MQ : 消费
+LIS --> DB : 写 notification
+@enduml

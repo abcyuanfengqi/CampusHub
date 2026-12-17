@@ -50,9 +50,9 @@ def draw_l4():
     # 四个层
     layers = [
         ("接入层（Presentation）", "Vue3 前端 SPA ｜ REST API (/api/**) ｜ JWT 过滤器 ｜ 参数校验 ｜ Swagger 文档", 220, 90, C_PRIMARY),
-        ("应用层（Application）", "AuthService ｜ ClubService ｜ ActivityService ｜ CompetitionService ｜ SecondhandService ｜ LostFoundService ｜ NotificationService ｜ StatService ｜ FileService", 360, 140, C_GREEN),
-        ("领域层（Domain）", "业务实体（19张表对应） ｜ 状态机枚举（活动5态/社团4态/二手4态/失物3态/竞赛4态） ｜ 领域校验规则（名额/状态流转） ｜ 事件定义（REGISTRATION_EVENT 等）", 540, 140, C_ORANGE),
-        ("基础设施层（Infrastructure）", "MySQL 8.0（事务） ｜ Redis 5.0（缓存/计数） ｜ RabbitMQ 3.12（异步消息） ｜ 文件存储（本地/OSS） ｜ MyBatis-Plus Mapper ｜ Spring Data Redis/AMQP", 720, 160, C_RED),
+        ("应用层（Application）", "用户 ｜ 社团 ｜ 竞赛 ｜ 活动 ｜ 二手 ｜ 失物 ｜ 通知 ｜ 看板 ｜ 文件 ｜ 收藏 ｜ 评论 ｜ 管理后台（12 模块 ServiceImpl）", 360, 140, C_GREEN),
+        ("领域层（Domain）", "业务实体（19张表对应） ｜ 状态机枚举（活动6态/社团4态/二手4态/失物3态/竞赛3态） ｜ 领域校验规则（名额/状态流转） ｜ 事件定义（REGISTRATION_EVENT 等）", 540, 140, C_ORANGE),
+        ("基础设施层（Infrastructure）", "MySQL 8.0（事务） ｜ Redis（计数/签到码/限流/Token 状态/缓存） ｜ RabbitMQ 3.12（7 类事件 + 死信） ｜ 本地文件存储 ｜ MyBatis-Plus Mapper ｜ Lettuce / Spring AMQP", 720, 160, C_RED),
     ]
     for (name, desc, y, h, color) in layers:
         d.rounded_rectangle((60, y, W-60, y+h), radius=15, fill="#f7fafc", outline=color, width=3)
@@ -202,7 +202,7 @@ def draw_l7():
         (3, 560, 820, "register(activityId, userId)", C_TEXT, False),
         (4, 820, 1060, "SELECT activity 校验状态/名额", C_TEXT, False),
         (5, 820, 1060, "Redis INCR 原子扣减名额", C_ORANGE, False),
-        (6, 820, 1060, "UPDATE 乐观锁回写(version)", C_TEXT, False),
+        (6, 820, 1060, "UPDATE current_participants 回写", C_TEXT, False),
         (7, 820, 1320, "发布 REGISTRATION_EVENT", C_RED, False),
         (8, 1320, 1060, "消费事件→写notification", C_RED, True),
         (9, 560, 300, "返回 code:200 报名成功", C_GREEN, False),

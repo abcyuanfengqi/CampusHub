@@ -1,0 +1,27 @@
+@startuml L7-活动报名时序图
+title 图 4-6 关键场景时序图：活动报名（跨模块 + 事务补偿 + 异步通知）
+actor 学生
+participant "ActivityController" as C
+participant "ActivityServiceImpl" as S
+database "MySQL" as DB
+participant "Redis" as R
+participant "EventPublisher" as E
+queue "RabbitMQ" as MQ
+participant "NotificationConsumer" as N
+学生 -> C : POST /activity/{id}/register (JWT)
+C -> S : register(id)
+S -> DB : 校验活动状态 = REGISTERING / 查重
+S -> R : 初始化计数(如缺失) + INCR activity:count:{id}
+S -> R : 注册 afterCompletion：事务回滚则 DECR
+alt 计数 > maxParticipants
+  S --> 学生 : BusinessException("名额已满") + DECR
+else 有名额
+  S -> DB : UPDATE activity.current_participants；INSERT activity_registration
+  S -> E : publish(REGISTRATION_EVENT)（挂到 afterCommit）
+  S --> 学生 : {status: REGISTERED}
+  DB --> MQ : 事务提交后投递事件
+  MQ -> N : onRegistration(event)
+  N -> R : SETNX notify:event:{id} 幂等
+  N -> DB : INSERT notification
+end
+@enduml

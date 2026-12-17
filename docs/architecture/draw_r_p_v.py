@@ -48,15 +48,15 @@ def draw_r1():
 
     # 应用内组件
     box(d, 90, 285, 300, 470, "#ffffff", C_PRIMARY, "Web容器", "Tomcat 线程池\nHTTP请求处理(默认200)")
-    box(d, 330, 285, 540, 470, "#ffffff", C_PRIMARY, "业务线程", "9个Service 事务边界\n(Spring @Transactional)")
+    box(d, 330, 285, 540, 470, "#ffffff", C_PRIMARY, "业务线程", "12 模块 Service 事务边界\n(Spring @Transactional)")
     box(d, 90, 500, 300, 690, "#ffffff", C_PRIMARY, "MQ 消费者线程", "NotificationConsumer\n活动通知/审批通知")
-    box(d, 330, 500, 540, 690, "#ffffff", C_ORANGE, "定时任务线程", "@Scheduled\n每日统计stat_daily")
+    box(d, 330, 500, 540, 690, "#ffffff", C_ORANGE, "定时任务线程", "@Scheduled\n状态推进/每日统计/归档")
     box(d, 570, 285, 1030, 430, "#ffffff", C_ORANGE, "公共组件", "Security过滤器链 / JwtUtils / 全局异常\nResult / AOP日志 / MyBatis-Plus Mapper")
     box(d, 570, 460, 1030, 690, "#ffffff", C_ORANGE, "Redis 客户端 / AMQP 客户端", "Spring Data Redis(缓存/计数)\nSpring AMQP(消息收发)")
 
     # 基础设施进程
     box(d, 1090, 230, 1410, 370, "#fffaf0", C_ORANGE, "MySQL 8.0", "端口3306\ncampus_hub库")
-    box(d, 1090, 400, 1410, 540, "#fff5f5", C_RED, "Redis 5.0", "端口6379\n缓存/计数器")
+    box(d, 1090, 400, 1410, 540, "#fff5f5", C_RED, "Redis", "端口6379\n计数/签到码/限流")
     box(d, 1090, 570, 1410, 710, "#f0fff4", C_GREEN, "RabbitMQ 3.12", "端口5672\n队列/交换机")
 
     # 连接线
@@ -139,7 +139,7 @@ def draw_p1():
     box(d, 150, 320, 560, 480, "#ffffff", C_PRIMARY, "nginx 容器", "端口80→前端静态资源\n/ → 静态SPA")
     box(d, 150, 520, 560, 680, "#ffffff", C_PRIMARY, "campushub-backend 容器", "端口8080:8080\nJVM 应用(Spring Boot 3)")
     box(d, 640, 320, 1030, 430, "#ffffff", C_ORANGE, "mysql 容器", "端口3306:3306\ncampus_hub库+数据卷")
-    box(d, 640, 460, 1030, 570, "#ffffff", C_RED, "redis 容器", "端口6379:6379\n缓存/计数器")
+    box(d, 640, 460, 1030, 570, "#ffffff", C_RED, "redis 容器", "端口6379:6379\n计数/签到码/Token 状态")
     box(d, 640, 600, 1030, 710, "#ffffff", C_GREEN, "rabbitmq 容器", "端口5672:5672\n管理页15672")
 
     # 连接
@@ -162,38 +162,28 @@ def draw_p1():
 
 # ============ V3 开发视图·模块依赖图 ============
 def draw_v3():
-    W, H = 1400, 860
+    W, H = 1400, 900
     img = Image.new("RGB", (W, H), "#ffffff")
     d = ImageDraw.Draw(img)
-    center(d, (W/2, 36), "V3 开发视图：工程内模块依赖图（无循环依赖）", font(22, True), C_PRIMARY)
-
-    # 公共层
-    box(d, 440, 90, 960, 210, "#eef2ff", C_PRIMARY, "common 公共层（被所有模块依赖）", "Result / 全局异常 / JwtUtils / Security配置\nBaseEntity / 工具类")
-    # 9个业务模块
-    modules = [
-        ("auth 认证", 90, 300, "用户注册/登录"),
-        ("user 用户", 280, 300, "个人信息/角色"),
-        ("club 社团", 470, 300, "社团/成员/动态"),
-        ("competition 竞赛", 660, 300, "竞赛/队伍"),
-        ("activity 活动", 850, 300, "活动/报名/签到"),
-        ("secondhand 二手", 1040, 300, "商品/交易"),
-        ("lostfound 失物", 1230, 300, "失物/招领"),
-        ("stat 看板", 660, 620, "统计聚合"),
-        ("notify 通知", 940, 620, "消息/公告"),
+    center(d, (W/2, 36), "V3 开发视图：工程内模块依赖图（12 模块，无循环依赖）", font(22, True), C_PRIMARY)
+    box(d, 420, 90, 980, 200, "#eef2ff", C_PRIMARY, "common 公共层（被所有模块单向依赖）",
+        "Result / 全局异常 / JwtUtils / TokenStateService / @RequireRole / @AuditLog / EventPublisher")
+    mods = [
+        ("user 用户", "账号/认证/资料"), ("club 社团", "社团/审批/成员"), ("competition 竞赛", "竞赛/队伍"),
+        ("activity 活动", "状态机/报名/签到"), ("secondhand 二手", "商品/预约/成交"), ("lostfound 失物", "失物/认领/归档"),
+        ("notify 通知", "消息/公告/消费者"), ("stat 看板", "聚合 SQL/缓存"), ("file 文件", "上传/静态映射"),
+        ("favorite 收藏", "收藏切换"), ("comment 评论", "评论/删除"), ("admin 管理后台", "审计日志查询"),
     ]
-    for (name, cx, cy, desc) in modules:
-        box(d, cx-140, cy, cx+140, cy+130, "#ffffff", C_GREEN, name, desc, 13, 10)
-
-    # 公共层 → 模块 依赖线
-    for (name, cx, cy, desc) in modules:
-        d.line([(700, 210), (cx, cy)], fill="#cbd5e0", width=2)
-
-    # 业务模块间：活动/二手/社团 → 通知（异步消息，不直接依赖）
-    for (x1, y1, x2, y2) in [(850, 430, 940, 620), (1040, 430, 940, 620), (470, 430, 940, 620)]:
-        d.line([(x1, y1), (x2, y2)], fill=C_ORANGE, width=2)
-    center(d, (950, 530), "异步消息(AMQP事件) →", font(10, True), C_ORANGE)
-    center(d, (750, 730), "stat 看板：仅查库聚合，不依赖业务模块（数据经DB流转）", font(11), C_GRAY)
-
+    cols = [130, 360, 590, 820, 1050, 1280]
+    for i, (name, desc) in enumerate(mods):
+        cx = cols[i % 6]
+        cy = 280 if i < 6 else 560
+        box(d, cx-105, cy, cx+105, cy+120, "#ffffff", C_GREEN, name, desc, 12, 9)
+        d.line([(700, 200), (cx, cy)], fill="#cbd5e0", width=1)
+    center(d, (700, 460), "跨模块协作：仅 club → user（UserService 接口，社长升级）；其余全部通过领域事件（RabbitMQ）→ notify 消费者",
+           font(11, True), C_ORANGE)
+    center(d, (700, 740), "禁止：common → modules 反向依赖；Controller → Mapper 直连；业务模块互相注入 Mapper",
+           font(11, True), C_GRAY)
     img.save(os.path.join(OUT, "V3-模块依赖图.png"))
     print("✅ V3-模块依赖图.png")
 

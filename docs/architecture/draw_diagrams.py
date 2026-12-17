@@ -60,7 +60,7 @@ def draw_l1():
     rounded_box(d, (cx-cw/2, cy-ch/2, cx+cw/2, cy+ch/2), C_LIGHT, C_PRIMARY, 3)
     center_text(d, (cx, cy-25), "CampusHub", font(24, True), C_PRIMARY_D)
     center_text(d, (cx, cy+12), "校园服务中心", font(20, True), C_PRIMARY_D)
-    center_text(d, (cx, cy+42), "9大模块 · 3类角色 · 状态机 · 异步消息", font(13), C_GRAY)
+    center_text(d, (cx, cy+42), "12 个模块 · 3 类角色 · 状态机 · 异步消息", font(13), C_GRAY)
 
     # 左侧角色（3个）
     roles = [("普通学生", "找活动/组队/买二手/寻失物"), ("社团负责人", "管成员/发活动/做统计"), ("系统管理员", "审内容/管用户/看数据")]
@@ -72,7 +72,7 @@ def draw_l1():
         arrow(d, (270, y), (cx-cw/2, y), C_GREEN, 2)
 
     # 右侧外部系统（3个）
-    exts = [("对象存储 OSS", "图片/文件上传"), ("短信服务", "验证码/通知"), ("校园统一认证", "学号对接（预留）")]
+    exts = [("MySQL 8.0", "19 张业务表持久化"), ("Redis", "计数/签到码/限流"), ("RabbitMQ 3.12", "领域事件异步通知")]
     for (name, desc), y in zip(exts, ry):
         rounded_box(d, (730, y-45, 960, y+45), "#fff5f5", C_RED, 2)
         center_text(d, (845, y-20), name, font(17, True), "#9b2c2c")
@@ -92,7 +92,7 @@ def draw_l2():
     img = Image.new("RGB", (W, H), C_BG)
     d = ImageDraw.Draw(img)
 
-    center_text(d, (W/2, 36), "L2 功能结构图（模块树）— 9大模块 × 4子功能", font(22, True), C_PRIMARY_D)
+    center_text(d, (W/2, 36), "L2 功能结构图（模块树）— 12 个一级模块 × 子功能", font(22, True), C_PRIMARY_D)
 
     # 根节点
     rx, ry, rw, rh = W/2, 100, 320, 60
@@ -100,36 +100,39 @@ def draw_l2():
     center_text(d, (rx, ry), "CampusHub 校园服务中心", font(20, True), "#ffffff")
 
     modules = [
-        ("M1 用户权限", ["注册（学号/手机号）", "登录 + JWT认证", "个人信息管理", "角色权限控制"]),
-        ("M2 社团管理", ["社团创建与审核", "成员管理（审批/移除）", "社团列表与搜索", "社团动态发布"]),
-        ("M3 竞赛组队", ["竞赛信息发布", "队伍创建与招募", "加入队伍申请/审批", "队伍成员管理"]),
-        ("M4 活动组织", ["活动创建与发布", "在线报名（名额递减）", "签到核销（二维码）", "状态流转5状态"]),
-        ("M5 信息推送", ["系统公告发布", "站内消息通知", "已读/未读管理", "消息分类筛选"]),
-        ("M6 二手闲置", ["商品发布", "浏览与搜索", "状态流转3状态", "收藏与评论"]),
-        ("M7 失物招领", ["失物/招领发布", "认领申请与审核", "状态流转3状态", "按地点/时间筛选"]),
-        ("M8 数据看板", ["用户统计/日活", "活动数据/参与率", "交易数据/分类", "可视化图表"]),
-        ("M9 文件管理", ["图片上传", "文件存储与URL", "类型/大小校验", "文件列表管理"]),
+        ("M1 用户权限", ["注册/登录 + JWT", "BCrypt + 登录限流", "个人资料/改密", "管理员用户管理"]),
+        ("M2 社团管理", ["社团创建与审批", "入社申请/社长审批", "成员移除/退出", "社团动态"]),
+        ("M3 竞赛组队", ["竞赛发布", "建队/入队(满员控制)", "一人一赛一队", "退出/解散/踢人"]),
+        ("M4 活动组织", ["状态机 6 状态", "Redis 报名防超卖", "6 位动态签到码", "名单/取消双回退"]),
+        ("M5 消息通知", ["站内信/未读数", "校园公告", "7 类领域事件消费", "Redis 幂等"]),
+        ("M6 二手闲置", ["发布/编辑", "预约(条件更新)", "成交/下架", "多图/成色/留言"]),
+        ("M7 失物招领", ["发布失物/招领", "认领 + 通知", "结案", "30 天自动归档"]),
+        ("M8 文件管理", ["白名单上传", "静态映射 /uploads", "元数据落库", "归属校验删除"]),
+        ("M9 数据看板", ["每日统计快照", "实时聚合 SQL", "Redis 60s 缓存", "ECharts 可视化"]),
+        ("M10 收藏", ["收藏切换", "是否已收藏", "我的收藏", "关联业务标题"]),
+        ("M11 评论", ["发表评论", "评论列表", "删除(作者/管理员)", "活动/二手/动态"]),
+        ("M12 管理后台", ["操作审计日志", "用户管理", "社团审批队列", "看板入口"]),
     ]
 
-    bw, bh = 460, 250
+    bw, bh = 350, 230
     positions = []
-    start_x, start_y = 80, 200
-    for i in range(9):
-        col = i % 3
-        row = i // 3
-        x = start_x + col * (bw + 40)
-        y = start_y + row * (bh + 40)
+    start_x, start_y = 40, 180
+    for i in range(12):
+        col = i % 4
+        row = i // 4
+        x = start_x + col * (bw + 20)
+        y = start_y + row * (bh + 20)
         positions.append((x, y))
 
     for (name, subs), (x, y) in zip(modules, positions):
         rounded_box(d, (x, y, x+bw, y+bh), C_LIGHT, C_PRIMARY, 2)
         # 模块名
         rounded_box(d, (x, y, x+bw, y+44), C_PRIMARY, C_PRIMARY_D, 2, r=8)
-        center_text(d, (x+bw/2, y+22), name + " ★", font(17, True), "#ffffff")
+        center_text(d, (x+bw/2, y+22), name + " ★", font(15, True), "#ffffff")
         # 子功能
-        fnt = font(13)
+        fnt = font(12)
         for j, sub in enumerate(subs):
-            center_text(d, (x+bw/2, y+70 + j*44), sub, fnt, C_TEXT)
+            center_text(d, (x+bw/2, y+68 + j*36), sub, fnt, C_TEXT)
         # 根连线
         cx = x + bw/2
         d.line([(rx, ry+rh/2), (cx, y)], fill=C_PRIMARY, width=2)
@@ -154,7 +157,7 @@ def draw_l3():
     rounded_box(d, (290, 220, 560, 420), "#eef2ff", C_PRIMARY, 3)
     center_text(d, (425, 250), "容器：前端 SPA", font(16, True), C_PRIMARY_D)
     rounded_box(d, (310, 280, 540, 390), "#ffffff", C_BORDER, 1)
-    center_text(d, (425, 305), "Vue 3 + Vite 5", font(15, True), C_TEXT)
+    center_text(d, (425, 305), "Vue 3 + Vite + ECharts", font(15, True), C_TEXT)
     center_text(d, (425, 330), "Element Plus + Pinia", font(12), C_GRAY)
     center_text(d, (425, 353), "端口 5173（开发）/ Nginx（生产）", font(11), C_GRAY)
     center_text(d, (425, 376), "API代理 /api → 8080", font(11), C_GRAY)
@@ -166,13 +169,13 @@ def draw_l3():
     center_text(d, (800, 305), "Spring Boot 3.2", font(15, True), C_TEXT)
     center_text(d, (800, 330), "MyBatis-Plus + Security + JWT", font(12), C_GRAY)
     center_text(d, (800, 353), "端口 8080 ｜ Java 17", font(11), C_GRAY)
-    center_text(d, (800, 376), "9大模块 modules/ 分包", font(11), C_GRAY)
+    center_text(d, (800, 376), "12 模块 modules/ 分包", font(11), C_GRAY)
 
     # 数据中间件
     dbs = [
         (("MySQL 8.0", "端口 3306", "19张业务表"), 1060, 190, C_GREEN),
-        (("Redis 5.0", "端口 6379", "缓存/验证码"), 1060, 320, C_ORANGE),
-        (("RabbitMQ 3.12", "端口 5672", "异步消息"), 1060, 450, C_RED),
+        (("Redis", "端口 6379", "计数/签到码/限流"), 1060, 320, C_ORANGE),
+        (("RabbitMQ 3.12", "端口 5672", "7 类事件+死信"), 1060, 450, C_RED),
     ]
     for (name, port, desc), x, y, c in dbs:
         rounded_box(d, (x, y-50, x+220, y+50), "#f0fff4" if c==C_GREEN else ("#fffaf0" if c==C_ORANGE else "#fff5f5"), c, 2)

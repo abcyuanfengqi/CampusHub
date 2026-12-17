@@ -1,0 +1,62 @@
+{{- include "campushub.secretCheck" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "campushub.fullname" . }}-backend
+  labels:
+    {{- include "campushub.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: backend
+    spec:
+      containers:
+        - name: backend
+          image: {{ .Values.image.backend }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.service.backendPort }}
+          envFrom:
+            - secretRef:
+                name: {{ include "campushub.fullname" . }}-secret
+          env:
+            - name: FILE_UPLOAD_DIR
+              value: {{ .Values.persistence.uploadDir | quote }}
+          volumeMounts:
+            - name: uploads
+              mountPath: {{ .Values.persistence.uploadDir }}
+          livenessProbe:
+            httpGet: { path: /api/system/health, port: {{ .Values.service.backendPort }} }
+            initialDelaySeconds: 40
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /api/system/health, port: {{ .Values.service.backendPort }} }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources.backend | nindent 12 }}
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: {{ include "campushub.fullname" . }}-uploads
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "campushub.fullname" . }}-uploads
+  labels:
+    {{- include "campushub.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: {{ .Values.persistence.storageClass }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size }}

@@ -148,6 +148,153 @@
         }
       }
     },
+    "/user/me/password": {
+      "put": {
+        "tags": [
+          "user-controller"
+        ],
+        "operationId": "changePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/secondhand": {
+      "get": {
+        "tags": [
+          "secondhand-controller"
+        ],
+        "operationId": "page_1",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultPageSecondhandItem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "secondhand-controller"
+        ],
+        "operationId": "update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondhandItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultSecondhandItem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "secondhand-controller"
+        ],
+        "operationId": "publish_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondhandItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultSecondhandItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/notify/{id}/read": {
       "put": {
         "tags": [
@@ -192,6 +339,120 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lostfound": {
+      "get": {
+        "tags": [
+          "lost-found-controller"
+        ],
+        "operationId": "page_3",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultPageLostFound"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "lost-found-controller"
+        ],
+        "operationId": "update_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LostFound"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultLostFound"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "lost-found-controller"
+        ],
+        "operationId": "publish_3",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LostFound"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultLostFound"
                 }
               }
             }
@@ -268,7 +529,7 @@
         "tags": [
           "club-controller"
         ],
-        "operationId": "update",
+        "operationId": "update_2",
         "requestBody": {
           "content": {
             "application/json": {
@@ -352,6 +613,44 @@
             "required": true,
             "schema": {
               "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "club-controller"
+        ],
+        "operationId": "removeMember",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           }
         ],
@@ -508,7 +807,7 @@
         "tags": [
           "activity-controller"
         ],
-        "operationId": "update_1",
+        "operationId": "update_3",
         "requestBody": {
           "content": {
             "application/json": {
@@ -685,92 +984,6 @@
         }
       }
     },
-    "/secondhand": {
-      "get": {
-        "tags": [
-          "secondhand-controller"
-        ],
-        "operationId": "page_1",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 1
-            }
-          },
-          {
-            "name": "size",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 10
-            }
-          },
-          {
-            "name": "keyword",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "category",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultPageSecondhandItem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "secondhand-controller"
-        ],
-        "operationId": "publish_1",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SecondhandItem"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultSecondhandItem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/secondhand/{id}/sell": {
       "post": {
         "tags": [
@@ -808,6 +1021,37 @@
           "secondhand-controller"
         ],
         "operationId": "reserve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultSecondhandItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/secondhand/{id}/cancel-reserve": {
+      "post": {
+        "tags": [
+          "secondhand-controller"
+        ],
+        "operationId": "cancelReserve",
         "parameters": [
           {
             "name": "id",
@@ -886,92 +1130,6 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ResultAnnouncement"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/lostfound": {
-      "get": {
-        "tags": [
-          "lost-found-controller"
-        ],
-        "operationId": "page_3",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 1
-            }
-          },
-          {
-            "name": "size",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 10
-            }
-          },
-          {
-            "name": "type",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "keyword",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultPageLostFound"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "lost-found-controller"
-        ],
-        "operationId": "publish_3",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LostFound"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultLostFound"
                 }
               }
             }
@@ -1072,6 +1230,45 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ResultFileInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/favorite/{targetType}/{targetId}": {
+      "post": {
+        "tags": [
+          "favorite-controller"
+        ],
+        "operationId": "toggle",
+        "parameters": [
+          {
+            "name": "targetType",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultMapStringObject"
                 }
               }
             }
@@ -1240,6 +1437,73 @@
         }
       }
     },
+    "/comment": {
+      "get": {
+        "tags": [
+          "comment-controller"
+        ],
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "targetType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultListMapStringObject"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "comment-controller"
+        ],
+        "operationId": "add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Comment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultComment"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/club/{id}/post": {
       "post": {
         "tags": [
@@ -1295,6 +1559,14 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "reason",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1471,6 +1743,37 @@
         }
       }
     },
+    "/activity/{id}/checkin-code": {
+      "post": {
+        "tags": [
+          "activity-controller"
+        ],
+        "operationId": "checkinCode",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultMapStringObject"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/user": {
       "get": {
         "tags": [
@@ -1513,7 +1816,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResultPageUser"
+                  "$ref": "#/components/schemas/ResultPageUserVO"
                 }
               }
             }
@@ -1544,7 +1847,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResultUser"
+                  "$ref": "#/components/schemas/ResultUserVO"
                 }
               }
             }
@@ -1885,6 +2188,75 @@
         }
       }
     },
+    "/favorite/mine": {
+      "get": {
+        "tags": [
+          "favorite-controller"
+        ],
+        "operationId": "mine_2",
+        "parameters": [
+          {
+            "name": "targetType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultListMapStringObject"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/favorite/check": {
+      "get": {
+        "tags": [
+          "favorite-controller"
+        ],
+        "operationId": "check",
+        "parameters": [
+          {
+            "name": "targetType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultMapStringObject"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/competition/{id}": {
       "get": {
         "tags": [
@@ -1970,7 +2342,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResultListTeamMember"
+                  "$ref": "#/components/schemas/ResultListTeamMemberVO"
                 }
               }
             }
@@ -1983,7 +2355,7 @@
         "tags": [
           "competition-controller"
         ],
-        "operationId": "mine_2",
+        "operationId": "mine_3",
         "responses": {
           "200": {
             "description": "OK",
@@ -2083,7 +2455,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResultListClubMember"
+                  "$ref": "#/components/schemas/ResultListClubMemberVO"
                 }
               }
             }
@@ -2096,7 +2468,7 @@
         "tags": [
           "club-controller"
         ],
-        "operationId": "mine_3",
+        "operationId": "mine_4",
         "responses": {
           "200": {
             "description": "OK",
@@ -2124,6 +2496,56 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ResultListMapStringObject"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/operation-logs": {
+      "get": {
+        "tags": [
+          "admin-controller"
+        ],
+        "operationId": "operationLogs",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultPageOperationLog"
                 }
               }
             }
@@ -2162,6 +2584,37 @@
         }
       }
     },
+    "/activity/{id}/registrations": {
+      "get": {
+        "tags": [
+          "activity-controller"
+        ],
+        "operationId": "registrations",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultListMapStringObject"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/activity/registrations/mine": {
       "get": {
         "tags": [
@@ -2187,7 +2640,7 @@
         "tags": [
           "activity-controller"
         ],
-        "operationId": "mine_4",
+        "operationId": "mine_5",
         "responses": {
           "200": {
             "description": "OK",
@@ -2233,6 +2686,77 @@
         }
       }
     },
+    "/competition/team/{teamId}": {
+      "delete": {
+        "tags": [
+          "competition-controller"
+        ],
+        "operationId": "disband_1",
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/competition/team/{teamId}/member/{memberId}": {
+      "delete": {
+        "tags": [
+          "competition-controller"
+        ],
+        "operationId": "kick",
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/competition/team/{teamId}/leave": {
       "delete": {
         "tags": [
@@ -2242,6 +2766,37 @@
         "parameters": [
           {
             "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/comment/{id}": {
+      "delete": {
+        "tags": [
+          "comment-controller"
+        ],
+        "operationId": "delete_1",
+        "parameters": [
+          {
+            "name": "id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2323,9 +2878,6 @@
           "username": {
             "type": "string"
           },
-          "password": {
-            "type": "string"
-          },
           "nickname": {
             "type": "string"
           },
@@ -2336,6 +2888,15 @@
             "type": "string"
           },
           "avatar": {
+            "type": "string"
+          },
+          "department": {
+            "type": "string"
+          },
+          "studentNo": {
+            "type": "string"
+          },
+          "skills": {
             "type": "string"
           },
           "role": {
@@ -2389,8 +2950,157 @@
           "role": {
             "type": "string"
           },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "department": {
+            "type": "string"
+          },
+          "studentNo": {
+            "type": "string"
+          },
+          "skills": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
           "token": {
             "type": "string"
+          }
+        }
+      },
+      "SecondhandItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          },
+          "category": {
+            "type": "string"
+          },
+          "conditionLevel": {
+            "type": "string"
+          },
+          "images": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "buyerId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ResultSecondhandItem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SecondhandItem"
+          }
+        }
+      },
+      "LostFound": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "contact": {
+            "type": "string"
+          },
+          "lostDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "images": {
+            "type": "string"
+          },
+          "publisherId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ResultLostFound": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LostFound"
           }
         }
       },
@@ -2516,64 +3226,6 @@
           }
         }
       },
-      "SecondhandItem": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "title": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "price": {
-            "type": "number"
-          },
-          "category": {
-            "type": "string"
-          },
-          "images": {
-            "type": "string"
-          },
-          "sellerId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "buyerId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "status": {
-            "type": "string"
-          },
-          "createTime": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updateTime": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "ResultSecondhandItem": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/SecondhandItem"
-          }
-        }
-      },
       "Announcement": {
         "type": "object",
         "properties": {
@@ -2612,68 +3264,6 @@
           },
           "data": {
             "$ref": "#/components/schemas/Announcement"
-          }
-        }
-      },
-      "LostFound": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "type": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "location": {
-            "type": "string"
-          },
-          "lostDate": {
-            "type": "string",
-            "format": "date"
-          },
-          "images": {
-            "type": "string"
-          },
-          "publisherId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "finderId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "status": {
-            "type": "string"
-          },
-          "createTime": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updateTime": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "ResultLostFound": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/LostFound"
           }
         }
       },
@@ -2719,6 +3309,24 @@
           },
           "data": {
             "$ref": "#/components/schemas/FileInfo"
+          }
+        }
+      },
+      "ResultMapStringObject": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
           }
         }
       },
@@ -2830,6 +3438,52 @@
           }
         }
       },
+      "Comment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "targetType": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "content": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ResultComment": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Comment"
+          }
+        }
+      },
       "ClubPost": {
         "type": "object",
         "properties": {
@@ -2926,24 +3580,6 @@
           }
         }
       },
-      "ResultMapStringObject": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
-          }
-        }
-      },
       "OrderItem": {
         "type": "object",
         "properties": {
@@ -2955,13 +3591,13 @@
           }
         }
       },
-      "PageUser": {
+      "PageUserVO": {
         "type": "object",
         "properties": {
           "records": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/User"
+              "$ref": "#/components/schemas/UserVO"
             }
           },
           "total": {
@@ -2984,10 +3620,10 @@
             }
           },
           "optimizeCountSql": {
-            "$ref": "#/components/schemas/PageUser"
+            "$ref": "#/components/schemas/PageUserVO"
           },
           "searchCount": {
-            "$ref": "#/components/schemas/PageUser"
+            "$ref": "#/components/schemas/PageUserVO"
           },
           "optimizeJoinOfCountSql": {
             "type": "boolean",
@@ -3008,7 +3644,7 @@
           }
         }
       },
-      "ResultPageUser": {
+      "ResultPageUserVO": {
         "type": "object",
         "properties": {
           "code": {
@@ -3019,22 +3655,7 @@
             "type": "string"
           },
           "data": {
-            "$ref": "#/components/schemas/PageUser"
-          }
-        }
-      },
-      "ResultUser": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/User"
+            "$ref": "#/components/schemas/PageUserVO"
           }
         }
       },
@@ -3362,6 +3983,27 @@
           }
         }
       },
+      "ResultListMapStringObject": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
       "PageCompetition": {
         "type": "object",
         "properties": {
@@ -3448,7 +4090,7 @@
           }
         }
       },
-      "ResultListTeamMember": {
+      "ResultListTeamMemberVO": {
         "type": "object",
         "properties": {
           "code": {
@@ -3461,12 +4103,12 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TeamMember"
+              "$ref": "#/components/schemas/TeamMemberVO"
             }
           }
         }
       },
-      "TeamMember": {
+      "TeamMemberVO": {
         "type": "object",
         "properties": {
           "id": {
@@ -3481,33 +4123,24 @@
             "type": "integer",
             "format": "int64"
           },
+          "username": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "avatar": {
+            "type": "string"
+          },
+          "skills": {
+            "type": "string"
+          },
           "role": {
             "type": "string"
           },
           "joinTime": {
             "type": "string",
             "format": "date-time"
-          }
-        }
-      },
-      "ResultListMapStringObject": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "object"
-              }
-            }
           }
         }
       },
@@ -3597,7 +4230,7 @@
           }
         }
       },
-      "ClubMember": {
+      "ClubMemberVO": {
         "type": "object",
         "properties": {
           "id": {
@@ -3612,10 +4245,22 @@
             "type": "integer",
             "format": "int64"
           },
+          "username": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "avatar": {
+            "type": "string"
+          },
           "role": {
             "type": "string"
           },
           "status": {
+            "type": "string"
+          },
+          "applyReason": {
             "type": "string"
           },
           "joinTime": {
@@ -3624,7 +4269,7 @@
           }
         }
       },
-      "ResultListClubMember": {
+      "ResultListClubMemberVO": {
         "type": "object",
         "properties": {
           "code": {
@@ -3637,7 +4282,7 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ClubMember"
+              "$ref": "#/components/schemas/ClubMemberVO"
             }
           }
         }
@@ -3657,6 +4302,106 @@
             "items": {
               "$ref": "#/components/schemas/Club"
             }
+          }
+        }
+      },
+      "OperationLog": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "module": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "params": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PageOperationLog": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationLog"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "current": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orders": {
+            "type": "array",
+            "writeOnly": true,
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            }
+          },
+          "optimizeCountSql": {
+            "$ref": "#/components/schemas/PageOperationLog"
+          },
+          "searchCount": {
+            "$ref": "#/components/schemas/PageOperationLog"
+          },
+          "optimizeJoinOfCountSql": {
+            "type": "boolean",
+            "writeOnly": true
+          },
+          "maxLimit": {
+            "type": "integer",
+            "format": "int64",
+            "writeOnly": true
+          },
+          "countId": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "pages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ResultPageOperationLog": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageOperationLog"
           }
         }
       },

@@ -1,0 +1,22 @@
+@startuml P1-部署拓扑图
+title 图 8-1 部署拓扑图（单机演示 / 生产容器化演进）
+node "客户端" { artifact "浏览器 SPA" }
+node "接入层" { component "Nginx :80/:443\n静态资源 + /api 反代" as NG }
+node "应用节点 app-node" {
+  component "frontend 容器\nnginx:1.27-alpine" as FE
+  component "backend 容器\nbackend:8080 /api" as BE
+}
+node "数据层（内网隔离）" {
+  database "MySQL 8.0 :3306\nvolume: mysql-data" as DB
+  component "Redis :6379" as RD
+  queue "RabbitMQ :5672/:15672" as MQ
+  folder "uploads 卷\n/var/lib/campushub/uploads" as UP
+}
+浏览器 --> NG : HTTPS
+NG --> FE : 静态资源
+NG --> BE : /api 反向代理
+BE --> DB : JDBC 3306
+BE --> RD : 6379
+BE --> MQ : 5672
+BE --> UP : 读写
+@enduml

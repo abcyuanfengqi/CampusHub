@@ -1,0 +1,25 @@
+@startuml V3-模块依赖图
+title 图 6-1 模块依赖图（单向依赖，无循环）
+skinparam componentStyle rectangle
+package "modules 业务模块（12）" {
+  [user] [club] [competition] [activity] [secondhand] [lostfound] [notify] [file] [stat] [favorite] [comment] [admin]
+}
+package "common 公共层" {
+  [result/exception] [jwt/security] [aspect] [event] [audit] [interceptor]
+}
+[club] ..> [user] : Service 接口(社长升级)
+[user] --> [common 公共层]
+[club] --> [common 公共层]
+[competition] --> [common 公共层]
+[activity] --> [common 公共层]
+[secondhand] --> [common 公共层]
+[lostfound] --> [common 公共层]
+[notify] --> [common 公共层]
+[file] --> [common 公共层]
+[stat] --> [common 公共层]
+[favorite] --> [common 公共层]
+[comment] --> [common 公共层]
+[admin] --> [common 公共层]
+[common 公共层] .right.> [MySQL/Redis/RabbitMQ] : 基础设施
+note bottom of common 公共层 : 禁止 common 反向依赖 modules；\n模块间除 user 接口外零编译期依赖，协作走领域事件
+@enduml

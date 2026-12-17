@@ -1,0 +1,19 @@
+@startuml L1-系统上下文图
+!includeurl https://plantuml.com/stdlib/C4/C4_Context
+title 图 4-1 CampusHub 系统上下文图（C4-Context）
+Person(student, "学生", "浏览活动、报名、签到、二手、失物")
+Person(leader, "社团负责人", "创建社团、组织活动、发布动态")
+Person(admin, "管理员", "审批社团、用户管理、公告、数据看板")
+System(campushub, "CampusHub 校园服务中心", "Spring Boot 3 + Vue 3 单体应用")
+System_Ext(mysql, "MySQL 8.0", "19 张业务表，持久化")
+System_Ext(redis, "Redis", "报名计数 / 签到码 / 限流 / 幂等")
+System_Ext(mq, "RabbitMQ 3.12", "领域事件异步通知")
+System_Ext(fs, "本地文件系统", "./uploads 上传文件")
+Rel(student, campushub, "HTTPS / REST + JWT")
+Rel(leader, campushub, "HTTPS / REST + JWT")
+Rel(admin, campushub, "HTTPS / REST + JWT")
+Rel(campushub, mysql, "JDBC")
+Rel(campushub, redis, "RESP")
+Rel(campushub, mq, "AMQP")
+Rel(campushub, fs, "读写上传文件")
+@enduml

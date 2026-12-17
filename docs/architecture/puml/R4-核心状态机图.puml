@@ -1,0 +1,28 @@
+@startuml R4-核心状态机图
+title 图 7-2 核心对象状态机：Activity / Club / SecondhandItem
+state "Activity 活动" as A {
+  [*] --> DRAFT
+  DRAFT --> PUBLISHED : 发布
+  PUBLISHED --> REGISTERING : 开放报名
+  REGISTERING --> IN_PROGRESS : start_time 到（定时）
+  IN_PROGRESS --> FINISHED : end_time 过（定时）
+  REGISTERING --> CANCELLED : 取消(组织者/管理员)
+  DRAFT --> CANCELLED
+  PUBLISHED --> CANCELLED
+  IN_PROGRESS --> CANCELLED
+}
+state "SecondhandItem 二手" as S {
+  [*] --> ON_SALE
+  ON_SALE --> RESERVED : 买家预约(条件更新)
+  RESERVED --> ON_SALE : 取消预约
+  RESERVED --> SOLD : 卖家确认成交
+  ON_SALE --> OFF_SHELF : 下架
+  RESERVED --> OFF_SHELF : 下架
+}
+state "Club 社团" as C {
+  [*] --> PENDING
+  PENDING --> APPROVED : 管理员审批通过
+  PENDING --> REJECTED : 驳回
+  APPROVED --> DISBANDED : 社长/管理员解散
+}
+@enduml
