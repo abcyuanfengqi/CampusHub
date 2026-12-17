@@ -56,6 +56,9 @@ CampusHub/
 │   ├── sql/init.sql             # 建库建表 SQL（19 张表）
 │   ├── sql/seed.sql             # 演示种子数据（11 账号 / 9 社团 / 8 活动 / 5 竞赛 / 12 二手 / 8 失物 / 14 天统计）
 │   └── 需求规格说明书.md
+├── scripts/                     # api_contract_test.py（Controller↔OpenAPI 契约，100%）、load_test.py（压测）
+├── deploy/helm/campushub/       # Helm Chart（Secret/Deployment/Service/PVC/HPA/Ingress）
+├── .github/workflows/ci.yml     # GitHub Actions：后端测试+JaCoCo、前端构建、API 契约
 ├── docker-compose.yml           # 全栈一键编排
 └── README.md
 ```
@@ -145,7 +148,9 @@ cd backend
 mvn test
 ```
 
-74 个测试用例，共 8 个测试类（JWT、参数校验、登录限流与 BCrypt/改密失效/隐私脱敏、社团招新审批流与越权、活动状态机/签到码/名额回滚/草稿可见性、失物状态机与越权、MQ 消费者与失败重试释放幂等键）。
+74 个测试用例，共 8 个测试类（JWT、参数校验、登录限流与 BCrypt/改密失效/隐私脱敏、社团招新审批流与越权、活动状态机/签到码/名额回滚/草稿可见性、失物状态机与越权、MQ 消费者与失败重试释放幂等键）。`mvn test` 同时生成 JaCoCo 覆盖率报告 `backend/target/site/jacoco/index.html`。
+
+一键质量门禁（单测 + API 契约 + 前端构建）：`python docs/skills/campus-test-and-quality/scripts/run_quality_gate.py`；部署自检：`python docs/skills/campus-deploy/scripts/deploy_check.py`。
 
 ## 架构设计
 
