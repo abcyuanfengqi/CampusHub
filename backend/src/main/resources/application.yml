@@ -7,31 +7,9 @@ server:
 spring:
   application:
     name: campus-hub
-
-  # 数据源配置（支持环境变量覆盖，冒号后为本地开发默认值）
-  datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    url: ${DB_URL:jdbc:mysql://localhost:3306/campus_hub?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
-    username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:123456}
-
-  # Redis配置
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      database: ${REDIS_DB:0}
-      password: ${REDIS_PASSWORD:}
-      timeout: 3000ms
-
-  # RabbitMQ配置
-  rabbitmq:
-    host: ${RABBITMQ_HOST:localhost}
-    port: ${RABBITMQ_PORT:5672}
-    username: ${RABBITMQ_USERNAME:guest}
-    password: ${RABBITMQ_PASSWORD:guest}
-    virtual-host: ${RABBITMQ_VHOST:/}
-
+  # 默认使用 dev 配置；生产通过环境变量 SPRING_PROFILES_ACTIVE=prod 切换
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
   # Jackson配置
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
@@ -62,17 +40,6 @@ springdoc:
     - group: default
       paths-to-match: /**
       packages-to-scan: com.campushub.modules
-
-# JWT配置   2小时后过期
-# 密钥通过环境变量 JWT_SECRET 注入；未设置时回落到本地开发默认值
-# 生产/公网部署必须覆盖 JWT_SECRET，并定期轮换
-jwt:
-  secret: ${JWT_SECRET:campushub-secret-key-2026-very-long-and-secure-key}
-  expire: ${JWT_EXPIRE:7200000}  # 2小时，单位毫秒
-
-# 文件上传
-file:
-  upload-dir: ${FILE_UPLOAD_DIR:./uploads}
 
 # 日志配置
 logging:

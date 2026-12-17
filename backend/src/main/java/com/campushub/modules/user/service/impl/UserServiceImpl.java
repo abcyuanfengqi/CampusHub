@@ -6,6 +6,7 @@ import com.campushub.common.exception.BusinessException;
 import com.campushub.common.result.ResultCode;
 import com.campushub.common.security.LoginAttemptService;
 import com.campushub.common.utils.JwtUtils;
+import com.campushub.common.utils.UserContext;
 import com.campushub.modules.user.dto.LoginDTO;
 import com.campushub.modules.user.dto.RegisterDTO;
 import com.campushub.modules.user.entity.User;
@@ -13,8 +14,10 @@ import com.campushub.modules.user.mapper.UserMapper;
 import com.campushub.modules.user.service.UserService;
 import com.campushub.modules.user.vo.UserVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -23,13 +26,13 @@ public class UserServiceImpl implements UserService {
     private final UserMapper userMapper;
     private final JwtUtils jwtUtils;
     private final LoginAttemptService loginAttemptService;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     public UserVO login(LoginDTO dto) {
         String username = dto.getUsername();
 
         // 0. 先判锁定：已达失败上限就直接拒绝，不再查库
-        //    这样暴力破解时连数据库都打不到，顺带挡住"大量无效查询"这一层压力
         if (loginAttemptService.isLocked(username)) {
             long minutes = Math.max(1, loginAttemptService.remainLockMinutes(username));
             throw new BusinessException(ResultCode.LOGIN_LOCKED.getCode(),
@@ -38,40 +41,48 @@ public class UserServiceImpl implements UserService {
 
         // 1. 查询用户
         User user = userMapper.selectOne(
-            new LambdaQueryWrapper<User>().eq(User::getUsername, username)
-        );
+                new LambdaQueryWrapper<User>().eq(User::getUsername, username));
         if (user == null) {
-            // 不直接说"用户不存在"：那等于告诉攻击者这个账号可以注册/爆破
+            // 不直接说"用户不存在"：避免攻击者通过响应差异探测账号是否存在
             onLoginFailure(username);
         }
-        
-        // 2. 校验密码（MD5）
-        String md5Password = DigestUtils.md5DigestAsHex(dto.getPassword().getBytes());
-        if (!md5Password.equals(user.getPassword())) {
+
+        // 2. 校验密码：BCrypt 为准；历史 MD5 账号验证通过后自动升级为 BCrypt
+        String stored = user.getPassword() == null ? "" : user.getPassword();
+        boolean matched;
+        if (stored.startsWith("$2a$") || stored.startsWith("$2b$") || stored.startsWith("$2y$")) {
+            matched = passwordEncoder.matches(dto.getPassword(), stored);
+        } else {
+            String md5 = DigestUtils.md5DigestAsHex(dto.getPassword().getBytes());
+            matched = md5.equalsIgnoreCase(stored);
+            if (matched) {
+                // 无盐 MD5 一旦验证通过就原地升级为带盐 BCrypt，存量账号平滑迁移
+                user.setPassword(passwordEncoder.encode(dto.getPassword()));
+                userMapper.updateById(user);
+            }
+        }
+        if (!matched) {
             onLoginFailure(username);
         }
-        
+
         // 3. 检查状态
-        if (user.getStatus() == 0) {
+        if (user.getStatus() != null && user.getStatus() == 0) {
             throw new BusinessException(ResultCode.USER_DISABLED);
         }
-        
-        // 4. 登录成功，清空失败计数，避免历史失败次数影响下次登录
+
+        // 4. 登录成功，清空失败计数
         loginAttemptService.clear(username);
 
-        // 5. 生成Token
+        // 5. 生成 Token
         String token = jwtUtils.generateToken(user.getId(), user.getUsername(), user.getRole());
-        
-        // 6. 返回VO
+
+        // 6. 返回 VO
         return convertToVO(user, token);
     }
 
     /**
      * 统一处理登录失败：累计次数并抛出带剩余次数的提示
-     * <p>
-     * 抽成私有方法是为了让"用户不存在"和"密码错误"走同一条路径——
-     * 两者的返回文案、计数规则完全一致，攻击者无法通过响应差异判断账号是否存在。
-     * 方法内部必然抛异常，所以调用处不需要 return。
+     * 用户不存在与密码错误走同一条路径，避免账号枚举。
      */
     private void onLoginFailure(String username) {
         int times = loginAttemptService.recordFailure(username);
@@ -87,33 +98,32 @@ public class UserServiceImpl implements UserService {
     public UserVO register(RegisterDTO dto) {
         // 1. 检查用户名是否已存在
         Long count = userMapper.selectCount(
-            new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername())
-        );
+                new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));
         if (count > 0) {
             throw new BusinessException("用户名已存在");
         }
-        
-        // 2. 创建用户
+
+        // 2. 创建用户（BCrypt 加盐哈希）
         User user = new User();
         user.setUsername(dto.getUsername());
-        user.setPassword(DigestUtils.md5DigestAsHex(dto.getPassword().getBytes()));
+        user.setPassword(passwordEncoder.encode(dto.getPassword()));
         user.setNickname(dto.getNickname());
         user.setEmail(dto.getEmail());
         user.setPhone(dto.getPhone());
         user.setRole("STUDENT");
         user.setStatus(1);
-        
+
         userMapper.insert(user);
-        
-        // 3. 生成Token
+
+        // 3. 生成 Token
         String token = jwtUtils.generateToken(user.getId(), user.getUsername(), user.getRole());
-        
+
         return convertToVO(user, token);
     }
 
     @Override
     public UserVO getCurrentUser() {
-        Long userId = com.campushub.common.utils.UserContext.getUserId();
+        Long userId = UserContext.getUserId();
         User user = userMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException("用户不存在");
@@ -122,17 +132,17 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public User getUserById(Long id) {
+    public UserVO getUserById(Long id) {
         User user = userMapper.selectById(id);
         if (user == null) {
             throw new BusinessException("用户不存在");
         }
-        return user;
+        return convertToVO(user, null);
     }
 
     @Override
     public UserVO updateProfile(User user) {
-        Long userId = com.campushub.common.utils.UserContext.getUserId();
+        Long userId = UserContext.getUserId();
         User exist = userMapper.selectById(userId);
         if (exist == null) {
             throw new BusinessException("用户不存在");
@@ -147,14 +157,16 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public Page<User> pageUsers(int page, int size, String keyword) {
-        com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<User> qw =
-                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
-        if (org.springframework.util.StringUtils.hasText(keyword)) {
+    public Page<UserVO> pageUsers(int page, int size, String keyword) {
+        LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<>();
+        if (StringUtils.hasText(keyword)) {
             qw.like(User::getUsername, keyword).or().like(User::getNickname, keyword);
         }
         qw.orderByDesc(User::getCreateTime);
-        return userMapper.selectPage(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(page, size), qw);
+        Page<User> result = userMapper.selectPage(new Page<>(page, size), qw);
+        Page<UserVO> voPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
+        voPage.setRecords(result.getRecords().stream().map(u -> convertToVO(u, null)).toList());
+        return voPage;
     }
 
     @Override
@@ -162,6 +174,9 @@ public class UserServiceImpl implements UserService {
         User user = userMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException("用户不存在");
+        }
+        if (userId.equals(UserContext.getUserId()) && status != null && status == 0) {
+            throw new BusinessException("不能禁用当前登录的管理员账号");
         }
         user.setStatus(status);
         userMapper.updateById(user);
@@ -173,7 +188,34 @@ public class UserServiceImpl implements UserService {
         if (user == null) {
             throw new BusinessException("用户不存在");
         }
+        if (!"ADMIN".equals(role) && !"STUDENT".equals(role) && !"CLUB_LEADER".equals(role)) {
+            throw new BusinessException("角色不合法");
+        }
         user.setRole(role);
+        userMapper.updateById(user);
+    }
+
+    @Override
+    public void changePassword(String oldPassword, String newPassword) {
+        if (!StringUtils.hasText(oldPassword) || !StringUtils.hasText(newPassword)) {
+            throw new BusinessException("原密码和新密码不能为空");
+        }
+        if (newPassword.length() < 6 || newPassword.length() > 32) {
+            throw new BusinessException("新密码长度需在 6~32 之间");
+        }
+        Long userId = UserContext.getUserId();
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException("用户不存在");
+        }
+        String stored = user.getPassword() == null ? "" : user.getPassword();
+        boolean matched = stored.startsWith("$2")
+                ? passwordEncoder.matches(oldPassword, stored)
+                : DigestUtils.md5DigestAsHex(oldPassword.getBytes()).equalsIgnoreCase(stored);
+        if (!matched) {
+            throw new BusinessException("原密码不正确");
+        }
+        user.setPassword(passwordEncoder.encode(newPassword));
         userMapper.updateById(user);
     }
 
@@ -184,6 +226,13 @@ public class UserServiceImpl implements UserService {
         vo.setNickname(user.getNickname());
         vo.setAvatar(user.getAvatar());
         vo.setRole(user.getRole());
+        vo.setEmail(user.getEmail());
+        vo.setPhone(user.getPhone());
+        vo.setDepartment(user.getDepartment());
+        vo.setStudentNo(user.getStudentNo());
+        vo.setSkills(user.getSkills());
+        vo.setStatus(user.getStatus());
+        vo.setCreateTime(user.getCreateTime());
         vo.setToken(token);
         return vo;
     }

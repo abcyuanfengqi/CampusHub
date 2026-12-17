@@ -1,58 +1,58 @@
 package com.campushub.modules.stat.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.campushub.modules.activity.mapper.ActivityMapper;
-import com.campushub.modules.club.mapper.ClubMapper;
-import com.campushub.modules.secondhand.mapper.SecondhandItemMapper;
 import com.campushub.modules.stat.entity.StatDaily;
 import com.campushub.modules.stat.mapper.StatDailyMapper;
-import com.campushub.modules.user.mapper.UserMapper;
+import com.campushub.modules.stat.mapper.StatMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 数据看板服务（M8）
- * 实时聚合 + 每日快照（stat_daily）
+ * 数据看板服务（M9）
+ * 实时聚合（StatMapper 单模块 SQL）+ stat_daily 每日快照 + Redis 缓存（60s）
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class StatServiceImpl {
 
+    private static final String CACHE_PREFIX = "stat:dashboard:";
+    private static final Duration CACHE_TTL = Duration.ofSeconds(60);
+
     private final StatDailyMapper statDailyMapper;
-    private final UserMapper userMapper;
-    private final ClubMapper clubMapper;
-    private final ActivityMapper activityMapper;
-    private final SecondhandItemMapper secondhandItemMapper;
+    private final StatMapper statMapper;
+    private final StringRedisTemplate redisTemplate;
+    private final ObjectMapper objectMapper;
 
     /** 生成某日统计（定时任务调用，uk_date 幂等） */
     @Transactional
     public void generateDailyStat(LocalDate date) {
         LocalDate next = date.plusDays(1);
+        LocalDateTime start = date.atStartOfDay();
+        LocalDateTime end = next.atStartOfDay();
+
         StatDaily sd = new StatDaily();
         sd.setStatDate(date);
-        sd.setNewUsers(Math.toIntExact(userMapper.selectCount(
-                new LambdaQueryWrapper<com.campushub.modules.user.entity.User>()
-                        .ge(com.campushub.modules.user.entity.User::getCreateTime, date.atStartOfDay())
-                        .lt(com.campushub.modules.user.entity.User::getCreateTime, next.atStartOfDay()))));
-        sd.setNewActivities(Math.toIntExact(activityMapper.selectCount(
-                new LambdaQueryWrapper<com.campushub.modules.activity.entity.Activity>()
-                        .ge(com.campushub.modules.activity.entity.Activity::getCreateTime, date.atStartOfDay())
-                        .lt(com.campushub.modules.activity.entity.Activity::getCreateTime, next.atStartOfDay()))));
-        sd.setNewSecondhand(Math.toIntExact(secondhandItemMapper.selectCount(
-                new LambdaQueryWrapper<com.campushub.modules.secondhand.entity.SecondhandItem>()
-                        .ge(com.campushub.modules.secondhand.entity.SecondhandItem::getCreateTime, date.atStartOfDay())
-                        .lt(com.campushub.modules.secondhand.entity.SecondhandItem::getCreateTime, next.atStartOfDay()))));
-        sd.setNewClubs(Math.toIntExact(clubMapper.selectCount(
-                new LambdaQueryWrapper<com.campushub.modules.club.entity.Club>()
-                        .ge(com.campushub.modules.club.entity.Club::getCreateTime, date.atStartOfDay())
-                        .lt(com.campushub.modules.club.entity.Club::getCreateTime, next.atStartOfDay()))));
+        sd.setNewUsers((int) statMapper.countNewUsers(start, end));
+        sd.setNewActivities((int) statMapper.countNewActivities(start, end));
+        sd.setNewSecondhand((int) statMapper.countNewSecondhand(start, end));
+        sd.setNewClubs((int) statMapper.countNewClubs(start, end));
+        sd.setActiveUsers((int) statMapper.countActiveUsers(start, end));
+
         // 幂等：存在则更新，不存在插入
         StatDaily exist = statDailyMapper.selectOne(
                 new LambdaQueryWrapper<StatDaily>().eq(StatDaily::getStatDate, date));
@@ -64,34 +64,63 @@ public class StatServiceImpl {
         }
     }
 
-    /** 看板聚合数据 */
+    /** 看板聚合数据（带 60 秒 Redis 缓存） */
     public Map<String, Object> dashboard(int days) {
+        int n = Math.min(Math.max(days, 7), 90);
+        String cacheKey = CACHE_PREFIX + n;
+        try {
+            String cached = redisTemplate.opsForValue().get(cacheKey);
+            if (cached != null) {
+                return objectMapper.readValue(cached, new TypeReference<Map<String, Object>>() {});
+            }
+        } catch (Exception e) {
+            log.warn("读取看板缓存失败，回退直查数据库: {}", e.getMessage());
+        }
+
         Map<String, Object> result = new HashMap<>();
-        // 用户统计
-        Map<String, Object> userStats = new HashMap<>();
-        userStats.put("total", userMapper.selectCount(null));
-        List<Map<String, Object>> userTrend = new ArrayList<>();
+
+        // 趋势：最近 n 天（先按日期倒序取 LIMIT n，再反转成正序给图表）
         List<StatDaily> stats = statDailyMapper.selectList(
                 new LambdaQueryWrapper<StatDaily>()
-                        .orderByAsc(StatDaily::getStatDate)
-                        .last("LIMIT " + Math.max(days, 7)));
+                        .orderByDesc(StatDaily::getStatDate)
+                        .last("LIMIT " + n));
+        Collections.reverse(stats);
+        List<Map<String, Object>> trend = new ArrayList<>();
         for (StatDaily s : stats) {
             Map<String, Object> p = new HashMap<>();
             p.put("date", s.getStatDate().toString());
             p.put("newUsers", s.getNewUsers());
+            p.put("activeUsers", s.getActiveUsers());
             p.put("newActivities", s.getNewActivities());
             p.put("newClubs", s.getNewClubs());
             p.put("newSecondhand", s.getNewSecondhand());
-            userTrend.add(p);
+            trend.add(p);
         }
-        userStats.put("trend", userTrend);
+
+        Map<String, Object> userStats = new HashMap<>();
+        userStats.put("total", statMapper.countUsers());
+        userStats.put("trend", trend);
         result.put("userStats", userStats);
-        // 社团
-        result.put("clubTotal", clubMapper.selectCount(null));
-        // 活动
-        result.put("activityTotal", activityMapper.selectCount(null));
-        // 二手
-        result.put("secondhandTotal", secondhandItemMapper.selectCount(null));
+        result.put("trend", trend);
+
+        result.put("clubTotal", statMapper.countClubs());
+        result.put("activityTotal", statMapper.countActivities());
+        result.put("secondhandTotal", statMapper.countSecondhand());
+        result.put("lostfoundTotal", statMapper.countLostFound());
+        result.put("secondhandSold", statMapper.countSecondhandSold());
+        result.put("lostfoundResolved", statMapper.countLostFoundResolved());
+        result.put("pendingClubs", statMapper.countPendingClubs());
+        result.put("registeringActivities", statMapper.countRegisteringActivities());
+        result.put("clubCategory", statMapper.clubCategory());
+        result.put("activityStatus", statMapper.activityStatus());
+        result.put("topClubs", statMapper.topClubs());
+
+        try {
+            String json = objectMapper.writeValueAsString(result);
+            redisTemplate.opsForValue().set(cacheKey, json, CACHE_TTL);
+        } catch (Exception e) {
+            log.warn("写入看板缓存失败: {}", e.getMessage());
+        }
         return result;
     }
 }

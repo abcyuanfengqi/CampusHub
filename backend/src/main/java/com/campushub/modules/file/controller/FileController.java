@@ -1,6 +1,7 @@
 package com.campushub.modules.file.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.campushub.common.annotation.RequireRole;
 import com.campushub.common.result.Result;
 import com.campushub.modules.file.entity.FileInfo;
 import com.campushub.modules.file.service.impl.FileServiceImpl;
@@ -24,6 +25,7 @@ public class FileController {
     }
 
     @GetMapping
+    @RequireRole("ADMIN")
     public Result<Page<FileInfo>> page(@RequestParam(defaultValue = "1") int page,
                                        @RequestParam(defaultValue = "10") int size) {
         return Result.success(fileService.page(page, size));

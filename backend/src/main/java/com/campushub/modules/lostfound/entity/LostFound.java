@@ -22,7 +22,10 @@ public class LostFound {
     private String title;
     private String description;
     private String location;
+    /** 联系方式 */
+    private String contact;
     private LocalDate lostDate;
+    /** 图片 URL 列表（JSON 数组字符串） */
     private String images;
     private Long publisherId;
     private Long finderId;

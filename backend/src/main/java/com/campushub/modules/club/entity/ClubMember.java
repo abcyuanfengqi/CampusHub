@@ -19,5 +19,6 @@ public class ClubMember {
     private Long userId;
     private String role;   // LEADER / MEMBER
     private String status; // PENDING / APPROVED / REJECTED
+    private String applyReason; // 申请理由
     private LocalDateTime joinTime;
 }

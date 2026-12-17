@@ -60,8 +60,8 @@ public class EventPublisher {
     private void doPublish(String type, Long sourceUserId, Map<String, Object> payload) {
         String route = switch (type) {
             case "REGISTRATION_EVENT" -> ROUTE_REGISTRATION;
-            case "CLUB_APPROVED_EVENT" -> ROUTE_CLUB;
-            case "TRADE_EVENT" -> ROUTE_TRADE;
+            case "CLUB_APPROVED_EVENT", "CLUB_JOIN_EVENT", "TEAM_JOIN_EVENT" -> ROUTE_CLUB;
+            case "TRADE_EVENT", "SECONDHAND_RESERVED_EVENT", "LOSTFOUND_CLAIM_EVENT" -> ROUTE_TRADE;
             default -> ROUTE_REGISTRATION;
         };
         DomainEvent event = DomainEvent.of(UUID.randomUUID().toString(), type, sourceUserId, payload);

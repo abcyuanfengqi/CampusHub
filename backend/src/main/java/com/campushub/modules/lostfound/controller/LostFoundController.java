@@ -1,6 +1,7 @@
 package com.campushub.modules.lostfound.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.campushub.common.annotation.AuditLog;
 import com.campushub.common.result.Result;
 import com.campushub.common.utils.UserContext;
 import com.campushub.modules.lostfound.entity.LostFound;
@@ -24,6 +25,12 @@ public class LostFoundController {
         return Result.success(lostFoundService.publish(lf));
     }
 
+    /** 编辑（发布人本人） */
+    @PutMapping
+    public Result<LostFound> update(@RequestBody LostFound lf) {
+        return Result.success(lostFoundService.update(lf));
+    }
+
     /** 分页查询（type=LOST/FOUND） */
     @GetMapping
     public Result<Page<LostFound>> page(@RequestParam(defaultValue = "1") int page,
@@ -31,6 +38,13 @@ public class LostFoundController {
                                         @RequestParam(required = false) String type,
                                         @RequestParam(required = false) String keyword) {
         return Result.success(lostFoundService.page(page, size, type, keyword));
+    }
+
+    /** 我发布的（放在 /{id} 之前） */
+    @GetMapping("/mine")
+    public Result<Page<LostFound>> mine(@RequestParam(defaultValue = "1") int page,
+                                        @RequestParam(defaultValue = "10") int size) {
+        return Result.success(lostFoundService.mine(UserContext.getUserId(), page, size));
     }
 
     /** 详情 */
@@ -45,16 +59,10 @@ public class LostFoundController {
         return Result.success(lostFoundService.claim(id));
     }
 
-    /** 核实结案（→RESOLVED） */
+    /** 核实结案（→RESOLVED，发布人或管理员） */
     @PostMapping("/{id}/resolve")
+    @AuditLog(module = "失物招领", action = "结案")
     public Result<LostFound> resolve(@PathVariable Long id) {
         return Result.success(lostFoundService.resolve(id));
-    }
-
-    /** 我发布的 */
-    @GetMapping("/mine")
-    public Result<Page<LostFound>> mine(@RequestParam(defaultValue = "1") int page,
-                                        @RequestParam(defaultValue = "10") int size) {
-        return Result.success(lostFoundService.mine(UserContext.getUserId(), page, size));
     }
 }

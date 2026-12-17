@@ -1,13 +1,14 @@
 package com.campushub.modules.club.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.campushub.common.annotation.AuditLog;
 import com.campushub.common.annotation.RequireRole;
 import com.campushub.common.result.Result;
 import com.campushub.common.utils.UserContext;
 import com.campushub.modules.club.entity.Club;
-import com.campushub.modules.club.entity.ClubMember;
 import com.campushub.modules.club.entity.ClubPost;
 import com.campushub.modules.club.service.ClubService;
+import com.campushub.modules.club.vo.ClubMemberVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,14 +35,15 @@ public class ClubController {
     /** 管理员审批（状态机 PENDING→APPROVED/REJECTED） */
     @PutMapping("/{id}/approve")
     @RequireRole("ADMIN")
+    @AuditLog(module = "社团管理", action = "审批社团")
     public Result<Club> approve(@PathVariable Long id, @RequestParam boolean pass,
                                 @RequestParam(required = false) String reason) {
         return Result.success(clubService.approve(id, pass, reason));
     }
 
-    /** 解散社团（管理员，状态机→DISBANDED） */
+    /** 解散社团（社长或管理员，状态机→DISBANDED） */
     @PutMapping("/{id}/disband")
-    @RequireRole("ADMIN")
+    @AuditLog(module = "社团管理", action = "解散社团")
     public Result<Club> disband(@PathVariable Long id) {
         return Result.success(clubService.disband(id));
     }
@@ -49,7 +51,6 @@ public class ClubController {
     /** 更新社团资料（仅社长） */
     @PutMapping
     public Result<Club> update(@RequestBody Club club) {
-        club.setLeaderId(UserContext.getUserId());
         return Result.success(clubService.updateClub(club));
     }
 
@@ -63,36 +64,45 @@ public class ClubController {
         return Result.success(clubService.pageClubs(page, size, keyword, category, status));
     }
 
+    /** 我加入的社团（注意：必须放在 /{id} 之前，避免 mine 被当成路径变量） */
+    @GetMapping("/mine")
+    public Result<List<Club>> mine() {
+        return Result.success(clubService.myClubs(UserContext.getUserId()));
+    }
+
     /** 社团详情 */
     @GetMapping("/{id}")
     public Result<Club> detail(@PathVariable Long id) {
         return Result.success(clubService.getClub(id));
     }
 
-    /** 我加入的社团 */
-    @GetMapping("/mine")
-    public Result<List<Club>> mine() {
-        return Result.success(clubService.myClubs(UserContext.getUserId()));
-    }
-
-    /** 成员列表 */
+    /** 成员列表（含用户名/昵称/头像/申请理由） */
     @GetMapping("/{id}/members")
-    public Result<List<ClubMember>> members(@PathVariable Long id) {
+    public Result<List<ClubMemberVO>> members(@PathVariable Long id) {
         return Result.success(clubService.members(id));
     }
 
-    /** 申请加入社团 */
+    /** 申请加入社团（提交申请理由，进入待审批） */
     @PostMapping("/{id}/join")
-    public Result<Void> join(@PathVariable Long id) {
-        clubService.applyJoin(id);
+    public Result<Void> join(@PathVariable Long id, @RequestParam(required = false) String reason) {
+        clubService.applyJoin(id, reason);
         return Result.success();
     }
 
-    /** 审批成员（社长） */
+    /** 审批成员（社长/管理员） */
     @PutMapping("/{id}/members/{memberId}")
+    @AuditLog(module = "社团管理", action = "审批入社申请")
     public Result<Void> approveMember(@PathVariable Long id, @PathVariable Long memberId,
                                       @RequestParam boolean pass) {
         clubService.approveMember(id, memberId, pass);
+        return Result.success();
+    }
+
+    /** 移除成员（社长/管理员） */
+    @DeleteMapping("/{id}/members/{memberId}")
+    @AuditLog(module = "社团管理", action = "移除社团成员")
+    public Result<Void> removeMember(@PathVariable Long id, @PathVariable Long memberId) {
+        clubService.removeMember(id, memberId);
         return Result.success();
     }
 
@@ -103,7 +113,7 @@ public class ClubController {
         return Result.success();
     }
 
-    /** 发布社团动态 */
+    /** 发布社团动态（仅成员/社长/管理员） */
     @PostMapping("/{id}/post")
     public Result<ClubPost> publishPost(@PathVariable Long id, @RequestBody ClubPost post) {
         post.setClubId(id);

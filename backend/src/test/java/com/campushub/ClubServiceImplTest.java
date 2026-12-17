@@ -3,26 +3,34 @@ package com.campushub;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.campushub.common.event.EventPublisher;
 import com.campushub.common.exception.BusinessException;
+import com.campushub.common.utils.UserContext;
 import com.campushub.modules.club.entity.Club;
 import com.campushub.modules.club.entity.ClubMember;
 import com.campushub.modules.club.mapper.ClubMapper;
 import com.campushub.modules.club.mapper.ClubMemberMapper;
 import com.campushub.modules.club.mapper.ClubPostMapper;
 import com.campushub.modules.club.service.impl.ClubServiceImpl;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
- * 社团模块单元测试（状态机 C2）
+ * 社团模块单元测试（状态机 + 招新审批流 + 越权校验）
  */
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class ClubServiceImplTest {
 
     @Mock ClubMapper clubMapper;
@@ -35,10 +43,27 @@ class ClubServiceImplTest {
     @BeforeEach
     void setUp() {
         clubService = new ClubServiceImpl(clubMapper, clubMemberMapper, clubPostMapper, eventPublisher);
+        UserContext.set(1L, "leader", "CLUB_LEADER");
+    }
+
+    @AfterEach
+    void tearDown() {
+        UserContext.clear();
+    }
+
+    private Club club(Long id, String status, Long leaderId) {
+        Club c = new Club();
+        c.setId(id);
+        c.setName("计算机协会");
+        c.setLeaderId(leaderId);
+        c.setStatus(status);
+        c.setMemberCount(1);
+        return c;
     }
 
     @Test
-    void 创建社团初始状态为PENDING() {
+    @DisplayName("创建社团初始状态为 PENDING，创建人自动成为社长")
+    void createClubSetsPendingAndLeaderMember() {
         when(clubMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
         Club club = new Club();
         club.setName("计算机协会");
@@ -51,7 +76,8 @@ class ClubServiceImplTest {
     }
 
     @Test
-    void 社团重名创建被拒绝() {
+    @DisplayName("社团重名创建被拒绝")
+    void createClubRejectsDuplicateName() {
         when(clubMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
         Club club = new Club();
         club.setName("计算机协会");
@@ -59,34 +85,78 @@ class ClubServiceImplTest {
     }
 
     @Test
-    void 管理员审批通过后状态APPROVED() {
-        Club club = new Club();
-        club.setId(1L);
-        club.setName("计算机协会");
-        club.setLeaderId(1L);
-        club.setStatus("PENDING");
-        when(clubMapper.selectById(1L)).thenReturn(club);
+    @DisplayName("管理员审批通过后状态变为 APPROVED 并发布通知事件")
+    void approveClubChangesStatusAndPublishesEvent() {
+        when(clubMapper.selectById(1L)).thenReturn(club(1L, "PENDING", 1L));
         Club approved = clubService.approve(1L, true, "同意");
         assertEquals("APPROVED", approved.getStatus());
         verify(eventPublisher, times(1)).publish(eq("CLUB_APPROVED_EVENT"), any(), any());
     }
 
     @Test
-    void 非PENDING状态审批被拒绝() {
-        Club club = new Club();
-        club.setId(1L);
-        club.setStatus("APPROVED");
-        when(clubMapper.selectById(1L)).thenReturn(club);
+    @DisplayName("非 PENDING 状态不允许审批")
+    void approveRejectsNonPending() {
+        when(clubMapper.selectById(1L)).thenReturn(club(1L, "APPROVED", 1L));
         assertThrows(BusinessException.class, () -> clubService.approve(1L, true, null));
     }
 
     @Test
-    void 解散后状态为DISBANDED() {
-        Club club = new Club();
-        club.setId(1L);
-        club.setStatus("APPROVED");
-        when(clubMapper.selectById(1L)).thenReturn(club);
+    @DisplayName("社长可以解散自己的社团")
+    void leaderCanDisbandClub() {
+        when(clubMapper.selectById(1L)).thenReturn(club(1L, "APPROVED", 1L));
         Club disbanded = clubService.disband(1L);
         assertEquals("DISBANDED", disbanded.getStatus());
+    }
+
+    @Test
+    @DisplayName("非社长且非管理员不能解散社团（越权校验）")
+    void nonLeaderCannotDisbandClub() {
+        when(clubMapper.selectById(1L)).thenReturn(club(1L, "APPROVED", 99L));
+        UserContext.set(2L, "student", "STUDENT");
+        assertThrows(BusinessException.class, () -> clubService.disband(1L));
+    }
+
+    @Test
+    @DisplayName("申请入社状态为 PENDING 且不增加成员数（招新审批流第一步）")
+    void applyJoinCreatesPendingApplication() {
+        when(clubMapper.selectById(1L)).thenReturn(club(1L, "APPROVED", 99L));
+        when(clubMemberMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        UserContext.set(2L, "student", "STUDENT");
+
+        clubService.applyJoin(1L, "喜欢编程");
+
+        ArgumentCaptor<ClubMember> captor = ArgumentCaptor.forClass(ClubMember.class);
+        verify(clubMemberMapper).insert(captor.capture());
+        assertEquals("PENDING", captor.getValue().getStatus());
+        assertEquals("喜欢编程", captor.getValue().getApplyReason());
+        verify(clubMapper, never()).updateById(any(Club.class));
+    }
+
+    @Test
+    @DisplayName("仅社长或管理员可审批入社申请")
+    void onlyLeaderCanApproveMember() {
+        when(clubMapper.selectById(1L)).thenReturn(club(1L, "APPROVED", 99L));
+        UserContext.set(2L, "student", "STUDENT");
+        assertThrows(BusinessException.class, () -> clubService.approveMember(1L, 5L, true));
+    }
+
+    @Test
+    @DisplayName("社长通过入社申请后成员数 +1 并通知申请人")
+    void approveMemberIncrementsCountAndNotifies() {
+        Club c = club(1L, "APPROVED", 1L);
+        when(clubMapper.selectById(1L)).thenReturn(c);
+        ClubMember m = new ClubMember();
+        m.setId(5L);
+        m.setClubId(1L);
+        m.setUserId(2L);
+        m.setRole("MEMBER");
+        m.setStatus("PENDING");
+        when(clubMemberMapper.selectById(5L)).thenReturn(m);
+
+        clubService.approveMember(1L, 5L, true);
+
+        assertEquals("APPROVED", m.getStatus());
+        assertEquals(Integer.valueOf(2), c.getMemberCount());
+        verify(eventPublisher, times(1)).publish(eq("CLUB_JOIN_EVENT"), eq(2L), any());
     }
 }

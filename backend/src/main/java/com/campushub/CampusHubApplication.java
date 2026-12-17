@@ -12,7 +12,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * @author campushub
  */
 @SpringBootApplication  // Spring Boot 自动装配配置类和Bean
-@MapperScan("com.campushub.modules.**.mapper")  // 扫描所有Mapper
+@MapperScan({"com.campushub.modules.**.mapper", "com.campushub.common.audit"})  // 扫描业务模块 Mapper 与公共审计 Mapper
 @EnableScheduling   // 开启定时任务
 @EnableAsync    // 开启异步
 public class CampusHubApplication {

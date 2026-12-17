@@ -3,6 +3,7 @@ package com.campushub;
 import com.campushub.common.utils.JwtUtils;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -23,7 +24,8 @@ class JwtUtilsTest {
     }
 
     @Test
-    void 生成token非空且包含用户信息() {
+    @DisplayName("生成 Token 非空且包含用户信息")
+    void generatedTokenContainsUserClaims() {
         String token = jwtUtils.generateToken(1L, "student", "STUDENT");
         assertNotNull(token);
         assertFalse(token.isEmpty());
@@ -34,14 +36,15 @@ class JwtUtilsTest {
     }
 
     @Test
-    void 解析用户ID正确() {
+    @DisplayName("解析得到的用户 ID 正确")
+    void parsedUserIdIsCorrect() {
         String token = jwtUtils.generateToken(42L, "admin", "ADMIN");
-        Long userId = jwtUtils.getUserId(token);
-        assertEquals(42L, userId);
+        assertEquals(42L, jwtUtils.getUserId(token));
     }
 
     @Test
-    void 无效token解析抛异常() {
+    @DisplayName("无效 Token 解析抛异常")
+    void invalidTokenThrows() {
         assertThrows(Exception.class, () -> jwtUtils.parseToken("invalid.token.value"));
     }
 }

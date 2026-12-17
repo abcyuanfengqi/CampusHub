@@ -1,6 +1,7 @@
 package com.campushub.modules.activity.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.campushub.common.annotation.AuditLog;
 import com.campushub.common.result.Result;
 import com.campushub.common.utils.UserContext;
 import com.campushub.modules.activity.entity.Activity;
@@ -22,37 +23,41 @@ public class ActivityController {
 
     private final ActivityService activityService;
 
-    /** 创建活动（DRAFT） */
+    /** 创建活动（DRAFT，当前用户为组织者） */
     @PostMapping
     public Result<Activity> create(@RequestBody Activity activity) {
         return Result.success(activityService.createActivity(activity));
     }
 
-    /** 发布（DRAFT→PUBLISHED） */
+    /** 发布（DRAFT→PUBLISHED，组织者/管理员） */
     @PutMapping("/{id}/publish")
+    @AuditLog(module = "活动管理", action = "发布活动")
     public Result<Activity> publish(@PathVariable Long id) {
         return Result.success(activityService.publish(id));
     }
 
-    /** 开放报名（→REGISTERING，初始化Redis计数） */
+    /** 开放报名（→REGISTERING，组织者/管理员） */
     @PutMapping("/{id}/open")
+    @AuditLog(module = "活动管理", action = "开放报名")
     public Result<Activity> open(@PathVariable Long id) {
         return Result.success(activityService.openRegister(id));
     }
 
-    /** 结束（→FINISHED） */
+    /** 结束（→FINISHED，组织者/管理员） */
     @PutMapping("/{id}/finish")
+    @AuditLog(module = "活动管理", action = "结束活动")
     public Result<Activity> finish(@PathVariable Long id) {
         return Result.success(activityService.finish(id));
     }
 
-    /** 取消（→CANCELLED） */
+    /** 取消（→CANCELLED，组织者/管理员） */
     @PutMapping("/{id}/cancel")
+    @AuditLog(module = "活动管理", action = "取消活动")
     public Result<Activity> cancel(@PathVariable Long id) {
         return Result.success(activityService.cancel(id));
     }
 
-    /** 更新活动 */
+    /** 更新活动（组织者/管理员） */
     @PutMapping
     public Result<Activity> update(@RequestBody Activity activity) {
         return Result.success(activityService.updateActivity(activity));
@@ -65,6 +70,18 @@ public class ActivityController {
                                        @RequestParam(required = false) String keyword,
                                        @RequestParam(required = false) String status) {
         return Result.success(activityService.pageActivities(page, size, keyword, status));
+    }
+
+    /** 我的报名记录（注意放在 /{id} 之前） */
+    @GetMapping("/registrations/mine")
+    public Result<List<ActivityRegistration>> myRegistrations() {
+        return Result.success(activityService.myRegistrations(UserContext.getUserId()));
+    }
+
+    /** 我发布的活动 */
+    @GetMapping("/mine")
+    public Result<List<Activity>> mine() {
+        return Result.success(activityService.myActivities(UserContext.getUserId()));
     }
 
     /** 详情 */
@@ -86,22 +103,22 @@ public class ActivityController {
         return Result.success();
     }
 
-    /** 签到核销（一人一次） */
+    /** 组织者生成动态签到码（6 位，10 分钟有效） */
+    @PostMapping("/{id}/checkin-code")
+    public Result<Map<String, Object>> checkinCode(@PathVariable Long id) {
+        return Result.success(activityService.generateCheckinCode(id));
+    }
+
+    /** 签到核销（必须携带组织者生成的签到码） */
     @PostMapping("/{id}/checkin")
     public Result<Map<String, Object>> checkin(@PathVariable Long id,
                                                @RequestParam(required = false) String code) {
         return Result.success(activityService.checkIn(id, code));
     }
 
-    /** 我的报名记录 */
-    @GetMapping("/registrations/mine")
-    public Result<List<ActivityRegistration>> myRegistrations() {
-        return Result.success(activityService.myRegistrations(UserContext.getUserId()));
-    }
-
-    /** 我发布的活动 */
-    @GetMapping("/mine")
-    public Result<List<Activity>> mine() {
-        return Result.success(activityService.myActivities(UserContext.getUserId()));
+    /** 报名/签到名单（组织者/管理员） */
+    @GetMapping("/{id}/registrations")
+    public Result<List<Map<String, Object>>> registrations(@PathVariable Long id) {
+        return Result.success(activityService.registrations(id));
     }
 }

@@ -8,6 +8,7 @@ import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -16,10 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 登录/注册参数校验单元测试
- * <p>
- * 不启动 Spring 容器，直接用 Jakarta Validator 校验 DTO，
- * 验证 Service 之前的"第一道闸门"是否按预期拦截。
+ * 登录/注册参数校验单元测试（Service 之前的"第一道闸门"）
  */
 class AuthDtoValidationTest {
 
@@ -43,16 +41,18 @@ class AuthDtoValidationTest {
     }
 
     @Test
-    void 登录账号密码为空应校验失败() {
+    @DisplayName("登录账号密码为空应校验失败")
+    void loginBlankUsernameAndPasswordFails() {
         LoginDTO dto = new LoginDTO();
         dto.setUsername("");
         dto.setPassword("");
-        // 空串同时违反 @NotBlank 和 @Size(min)，两个字段共 4 条违规，说明两条规则都在生效
+        // 空串同时违反 @NotBlank 和 @Size(min)，两个字段共 4 条违规
         assertEquals(4, violationCount(dto));
     }
 
     @Test
-    void 登录密码过短应校验失败() {
+    @DisplayName("登录密码过短应校验失败")
+    void loginShortPasswordFails() {
         LoginDTO dto = new LoginDTO();
         dto.setUsername("student");
         dto.setPassword("123");
@@ -60,7 +60,8 @@ class AuthDtoValidationTest {
     }
 
     @Test
-    void 合法登录参数应通过校验() {
+    @DisplayName("合法登录参数应通过校验")
+    void validLoginPasses() {
         LoginDTO dto = new LoginDTO();
         dto.setUsername("admin");
         dto.setPassword("123456");
@@ -68,7 +69,8 @@ class AuthDtoValidationTest {
     }
 
     @Test
-    void 合法注册参数应通过校验() {
+    @DisplayName("合法注册参数应通过校验")
+    void validRegisterPasses() {
         RegisterDTO dto = new RegisterDTO();
         dto.setUsername("S26051421");
         dto.setPassword("123456");
@@ -79,7 +81,8 @@ class AuthDtoValidationTest {
     }
 
     @Test
-    void 注册选填项留空应视为合法() {
+    @DisplayName("注册选填项留空应视为合法")
+    void registerOptionalFieldsBlankAreValid() {
         RegisterDTO dto = new RegisterDTO();
         dto.setUsername("S26051421");
         dto.setPassword("123456");
@@ -90,7 +93,8 @@ class AuthDtoValidationTest {
     }
 
     @Test
-    void 注册密码过短应校验失败() {
+    @DisplayName("注册密码过短应校验失败")
+    void registerShortPasswordFails() {
         RegisterDTO dto = new RegisterDTO();
         dto.setUsername("S26051421");
         dto.setPassword("12345");
@@ -98,7 +102,8 @@ class AuthDtoValidationTest {
     }
 
     @Test
-    void 注册手机号格式错误应校验失败() {
+    @DisplayName("注册手机号格式错误应校验失败")
+    void registerInvalidPhoneFails() {
         RegisterDTO dto = new RegisterDTO();
         dto.setUsername("S26051421");
         dto.setPassword("123456");
@@ -107,7 +112,8 @@ class AuthDtoValidationTest {
     }
 
     @Test
-    void 注册用户名含中文应校验失败() {
+    @DisplayName("注册用户名含中文应校验失败")
+    void registerChineseUsernameFails() {
         RegisterDTO dto = new RegisterDTO();
         dto.setUsername("张同学");
         dto.setPassword("123456");
@@ -115,7 +121,8 @@ class AuthDtoValidationTest {
     }
 
     @Test
-    void 注册邮箱格式错误应校验失败() {
+    @DisplayName("注册邮箱格式错误应校验失败")
+    void registerInvalidEmailFails() {
         RegisterDTO dto = new RegisterDTO();
         dto.setUsername("S26051421");
         dto.setPassword("123456");

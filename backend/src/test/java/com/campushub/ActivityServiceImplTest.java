@@ -10,7 +10,9 @@ import com.campushub.modules.activity.mapper.ActivityCheckinMapper;
 import com.campushub.modules.activity.mapper.ActivityMapper;
 import com.campushub.modules.activity.mapper.ActivityRegistrationMapper;
 import com.campushub.modules.activity.service.impl.ActivityServiceImpl;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -28,7 +30,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
- * 活动模块单元测试（状态机 + Redis并发控制 R7）
+ * 活动模块单元测试（状态机 + Redis 并发控制 + 签到码校验 + 权限）
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -51,6 +53,11 @@ class ActivityServiceImplTest {
         UserContext.set(2L, "student", "STUDENT");
     }
 
+    @AfterEach
+    void tearDown() {
+        UserContext.clear();
+    }
+
     private Activity buildRegisteringActivity(int max) {
         Activity a = new Activity();
         a.setId(1L);
@@ -58,13 +65,15 @@ class ActivityServiceImplTest {
         a.setStatus("REGISTERING");
         a.setMaxParticipants(max);
         a.setCurrentParticipants(0);
+        a.setOrganizerId(1L);
         return a;
     }
 
     @Test
-    void 报名成功返回REGISTERED并发布事件() {
+    @DisplayName("报名成功返回 REGISTERED 并发布 REGISTRATION_EVENT")
+    void registerSuccess() {
         when(activityMapper.selectById(1L)).thenReturn(buildRegisteringActivity(100));
-        when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(registrationMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
         when(valueOperations.increment(anyString())).thenReturn(1L);
         when(registrationMapper.insert(any(ActivityRegistration.class))).thenReturn(1);
 
@@ -74,7 +83,8 @@ class ActivityServiceImplTest {
     }
 
     @Test
-    void 活动非REGISTERING状态报名被拒绝() {
+    @DisplayName("活动非 REGISTERING 状态时报名被拒绝")
+    void registerRejectedWhenNotRegistering() {
         Activity a = buildRegisteringActivity(100);
         a.setStatus("DRAFT");
         when(activityMapper.selectById(1L)).thenReturn(a);
@@ -83,88 +93,172 @@ class ActivityServiceImplTest {
     }
 
     @Test
-    void 名额耗尽报名被拒绝并回滚计数() {
+    @DisplayName("名额耗尽时报名被拒绝并回滚 Redis 计数")
+    void registerRejectedWhenFull() {
         when(activityMapper.selectById(1L)).thenReturn(buildRegisteringActivity(2));
-        when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(registrationMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
         when(valueOperations.increment(anyString())).thenReturn(3L);  // 超上限
         assertThrows(BusinessException.class, () -> activityService.register(1L));
         verify(valueOperations, times(1)).decrement(anyString());
     }
 
     @Test
-    void 重复报名被唯一键逻辑拦截() {
+    @DisplayName("重复报名被拦截")
+    void registerRejectedWhenDuplicate() {
         when(activityMapper.selectById(1L)).thenReturn(buildRegisteringActivity(100));
-        when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+        ActivityRegistration exist = new ActivityRegistration();
+        exist.setStatus("REGISTERED");
+        when(registrationMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(exist);
         assertThrows(BusinessException.class, () -> activityService.register(1L));
     }
 
     @Test
-    void 未报名签到被拒绝() {
+    @DisplayName("取消报名后可以重新报名（复用原记录）")
+    void registerAgainAfterCancel() {
+        when(activityMapper.selectById(1L)).thenReturn(buildRegisteringActivity(100));
+        ActivityRegistration exist = new ActivityRegistration();
+        exist.setId(8L);
+        exist.setStatus("CANCELLED");
+        when(registrationMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(exist);
+        when(valueOperations.increment(anyString())).thenReturn(1L);
+
+        var result = activityService.register(1L);
+        assertEquals("REGISTERED", result.get("status"));
+        verify(registrationMapper, times(1)).updateById(any(ActivityRegistration.class));
+        verify(registrationMapper, never()).insert(any(ActivityRegistration.class));
+    }
+
+    @Test
+    @DisplayName("Redis 计数 Key 不存在时按 DB 当前人数初始化，避免覆盖真实人数")
+    void registerInitializesRedisCountFromDbWhenKeyMissing() {
+        Activity a = buildRegisteringActivity(100);
+        a.setCurrentParticipants(5);
+        when(activityMapper.selectById(1L)).thenReturn(a);
+        when(registrationMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        when(redisTemplate.hasKey("activity:count:1")).thenReturn(false);
+        when(valueOperations.setIfAbsent("activity:count:1", "5")).thenReturn(true);
+        when(valueOperations.increment(anyString())).thenReturn(6L);
+
+        activityService.register(1L);
+
+        verify(valueOperations, times(1)).setIfAbsent("activity:count:1", "5");
+    }
+
+    @Test
+    @DisplayName("取消报名时 MySQL 人数与 Redis 计数同时归还")
+    void cancelRegistrationRestoresBothDbAndRedis() {
+        when(activityMapper.selectById(1L)).thenReturn(buildRegisteringActivity(100));
+        ActivityRegistration reg = new ActivityRegistration();
+        reg.setId(3L);
+        reg.setStatus("REGISTERED");
+        when(registrationMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(reg);
+        when(valueOperations.decrement("activity:count:1")).thenReturn(0L);
+
+        activityService.cancelRegistration(1L);
+
+        verify(activityMapper, times(1)).update(isNull(), any());
+        verify(valueOperations, times(1)).decrement("activity:count:1");
+        assertEquals("CANCELLED", reg.getStatus());
+    }
+
+    @Test
+    @DisplayName("非组织者不能发布/取消活动（越权校验）")
+    void nonOrganizerCannotPublish() {
+        Activity a = buildRegisteringActivity(100);
+        a.setStatus("DRAFT");
+        a.setOrganizerId(99L);
+        when(activityMapper.selectById(1L)).thenReturn(a);
+
+        assertThrows(BusinessException.class, () -> activityService.publish(1L));
+        assertThrows(BusinessException.class, () -> activityService.cancel(1L));
+    }
+
+    @Test
+    @DisplayName("未报名签到被拒绝")
+    void checkInRejectedWhenNotRegistered() {
         Activity a = buildRegisteringActivity(100);
         a.setStatus("IN_PROGRESS");
         when(activityMapper.selectById(1L)).thenReturn(a);
         when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
-        assertThrows(BusinessException.class, () -> activityService.checkIn(1L, "code123"));
+        assertThrows(BusinessException.class, () -> activityService.checkIn(1L, "123456"));
     }
 
     @Test
-    void 已签到重复签到被拒绝() {
+    @DisplayName("签到码错误被拒绝")
+    void checkInRejectedWhenCodeWrong() {
         Activity a = buildRegisteringActivity(100);
         a.setStatus("IN_PROGRESS");
         when(activityMapper.selectById(1L)).thenReturn(a);
         when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
-        when(checkinMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
-        assertThrows(BusinessException.class, () -> activityService.checkIn(1L, "code123"));
+        when(valueOperations.get("activity:checkin:code:1")).thenReturn("123456");
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> activityService.checkIn(1L, "000000"));
+        assertTrue(e.getMessage().contains("签到码错误"));
+        verify(checkinMapper, never()).insert(any());
     }
 
-    /**
-     * 关键回归：Redis 不参与数据库事务。
-     * 报名时先 increment 占位，如果后续写库失败、事务回滚，名额必须被归还，
-     * 否则会留下"没人报名却占了一个位置"的幽灵数据。
-     * <p>
-     * 单测里没有真实的 Spring 事务，所以手动初始化同步器，
-     * 再手动触发 afterCompletion(回滚)，模拟事务结束时的回调。
-     */
     @Test
-    void 报名事务回滚时应归还Redis名额() {
+    @DisplayName("签到码正确且未签到时签到成功")
+    void checkInSuccessWithValidCode() {
+        Activity a = buildRegisteringActivity(100);
+        a.setStatus("IN_PROGRESS");
+        when(activityMapper.selectById(1L)).thenReturn(a);
+        when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+        when(valueOperations.get("activity:checkin:code:1")).thenReturn("123456");
+        when(checkinMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(checkinMapper.insert(any())).thenReturn(1);
+
+        var result = activityService.checkIn(1L, "123456");
+        assertEquals("CHECKED_IN", result.get("status"));
+        verify(checkinMapper, times(1)).insert(any());
+    }
+
+    @Test
+    @DisplayName("已签到重复签到被拒绝")
+    void checkInRejectedWhenAlreadyCheckedIn() {
+        Activity a = buildRegisteringActivity(100);
+        a.setStatus("IN_PROGRESS");
+        when(activityMapper.selectById(1L)).thenReturn(a);
+        when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+        when(valueOperations.get("activity:checkin:code:1")).thenReturn("123456");
+        when(checkinMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+        assertThrows(BusinessException.class, () -> activityService.checkIn(1L, "123456"));
+    }
+
+    @Test
+    @DisplayName("报名事务回滚时应归还 Redis 名额")
+    void registerRollbackRestoresQuota() {
         when(activityMapper.selectById(1L)).thenReturn(buildRegisteringActivity(100));
-        when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(registrationMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
         when(valueOperations.increment(anyString())).thenReturn(1L);
-        // 模拟写报名记录时数据库异常
         when(registrationMapper.insert(any(ActivityRegistration.class)))
                 .thenThrow(new RuntimeException("模拟数据库异常"));
 
         TransactionSynchronizationManager.initSynchronization();
         try {
             assertThrows(RuntimeException.class, () -> activityService.register(1L));
-
-            // 模拟事务回滚：Spring 会把该状态回调给所有已登记的同步器
             TransactionSynchronizationManager.getSynchronizations()
                     .forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
-
             verify(valueOperations, times(1)).decrement("activity:count:1");
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
     }
 
-    /**
-     * 事务提交时不应归还名额（否则报名成功但名额被释放，会导致超卖）
-     */
     @Test
-    void 报名事务提交时不应归还名额() {
+    @DisplayName("报名事务提交时不应归还名额")
+    void registerCommitDoesNotRestoreQuota() {
         when(activityMapper.selectById(1L)).thenReturn(buildRegisteringActivity(100));
-        when(registrationMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(registrationMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
         when(valueOperations.increment(anyString())).thenReturn(1L);
         when(registrationMapper.insert(any(ActivityRegistration.class))).thenReturn(1);
 
         TransactionSynchronizationManager.initSynchronization();
         try {
             activityService.register(1L);
-
             TransactionSynchronizationManager.getSynchronizations()
                     .forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_COMMITTED));
-
             verify(valueOperations, never()).decrement(anyString());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();

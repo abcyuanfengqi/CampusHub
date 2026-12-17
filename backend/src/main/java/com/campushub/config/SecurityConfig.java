@@ -5,16 +5,24 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Spring Security 配置
  * 认证与授权：JWT 拦截器（JwtAuthInterceptor）负责 Token 校验，
- * 本配置负责白名单放行与无状态会话（ADR-005）
+ * 本配置负责白名单放行、无状态会话与密码编码器（ADR-005）
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        // 带盐 BCrypt，强度 10（默认）；替代不安全的无盐 MD5
+        return new BCryptPasswordEncoder();
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -29,7 +37,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**", "/api/system/**", "/auth/**", "/system/**").permitAll()
                 // 放行Swagger文档
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                // 其余接口由 JwtAuthInterceptor 校验（放行后拦截器统一鉴权，避免默认401页面）
+                // 其余接口由 JwtAuthInterceptor 校验
                 .anyRequest().permitAll()
             );
         return http.build();

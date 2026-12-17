@@ -1,6 +1,7 @@
 package com.campushub.modules.activity.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campushub.common.event.EventPublisher;
 import com.campushub.common.exception.BusinessException;
@@ -21,6 +22,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
+import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -28,7 +31,7 @@ import java.util.Map;
 
 /**
  * 活动组织服务（M4）
- * 状态机 + Redis原子计数（R7）+ 异步消息（ADR-006）
+ * 状态机 + Redis原子计数（R7）+ 动态签到码 + 异步消息（ADR-006）
  */
 @Slf4j
 @Service
@@ -42,9 +45,22 @@ public class ActivityServiceImpl implements ActivityService {
     private final EventPublisher eventPublisher;
 
     private static final String COUNT_KEY_PREFIX = "activity:count:";
+    private static final String CHECKIN_CODE_PREFIX = "activity:checkin:code:";
+    private static final Duration CHECKIN_CODE_TTL = Duration.ofMinutes(10);
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    /** 仅活动组织者或管理员可操作活动状态 */
+    private void requireOrganizerOrAdmin(Activity a) {
+        if (!UserContext.isAdmin() && !a.getOrganizerId().equals(UserContext.getUserId())) {
+            throw new BusinessException("仅活动组织者或管理员可执行该操作");
+        }
+    }
 
     @Override
     public Activity createActivity(Activity activity) {
+        if (!StringUtils.hasText(activity.getTitle())) {
+            throw new BusinessException("活动标题不能为空");
+        }
         activity.setOrganizerId(UserContext.getUserId());
         activity.setStatus("DRAFT");
         activity.setCurrentParticipants(0);
@@ -57,6 +73,7 @@ public class ActivityServiceImpl implements ActivityService {
     @Transactional
     public Activity publish(Long id) {
         Activity a = getActivity(id);
+        requireOrganizerOrAdmin(a);
         if (!"DRAFT".equals(a.getStatus())) {
             throw new BusinessException("仅草稿状态可发布");
         }
@@ -69,12 +86,14 @@ public class ActivityServiceImpl implements ActivityService {
     @Transactional
     public Activity openRegister(Long id) {
         Activity a = getActivity(id);
+        requireOrganizerOrAdmin(a);
         if (!"PUBLISHED".equals(a.getStatus()) && !"REGISTERING".equals(a.getStatus())) {
             throw new BusinessException("仅已发布状态可开放报名");
         }
         a.setStatus("REGISTERING");
         // 初始化 Redis 计数（以DB为准，幂等覆盖）
-        redisTemplate.opsForValue().set(COUNT_KEY_PREFIX + id, String.valueOf(a.getCurrentParticipants()));
+        redisTemplate.opsForValue().set(COUNT_KEY_PREFIX + id,
+                String.valueOf(a.getCurrentParticipants() == null ? 0 : a.getCurrentParticipants()));
         activityMapper.updateById(a);
         return a;
     }
@@ -83,6 +102,7 @@ public class ActivityServiceImpl implements ActivityService {
     @Transactional
     public Activity cancel(Long id) {
         Activity a = getActivity(id);
+        requireOrganizerOrAdmin(a);
         if ("FINISHED".equals(a.getStatus()) || "CANCELLED".equals(a.getStatus())) {
             throw new BusinessException("活动已结束或已取消，不可重复操作");
         }
@@ -95,6 +115,7 @@ public class ActivityServiceImpl implements ActivityService {
     @Transactional
     public Activity finish(Long id) {
         Activity a = getActivity(id);
+        requireOrganizerOrAdmin(a);
         if (!"IN_PROGRESS".equals(a.getStatus()) && !"REGISTERING".equals(a.getStatus())) {
             throw new BusinessException("仅报名中或进行中可结束");
         }
@@ -107,9 +128,11 @@ public class ActivityServiceImpl implements ActivityService {
     @Transactional
     public Activity updateActivity(Activity activity) {
         Activity exist = getActivity(activity.getId());
-        if (!exist.getOrganizerId().equals(UserContext.getUserId()) && !UserContext.isAdmin()) {
-            throw new BusinessException("仅组织者可修改活动");
-        }
+        requireOrganizerOrAdmin(exist);
+        // 状态只允许通过状态机接口流转，编辑接口不能直接篡改
+        activity.setStatus(null);
+        activity.setCurrentParticipants(null);
+        activity.setOrganizerId(null);
         activityMapper.updateById(activity);
         return getActivity(activity.getId());
     }
@@ -145,22 +168,24 @@ public class ActivityServiceImpl implements ActivityService {
             throw new BusinessException("活动当前不可报名（状态: " + a.getStatus() + "）");
         }
         Long userId = UserContext.getUserId();
-        // 2. 一人一报（唯一键防重复）
-        Long dup = registrationMapper.selectCount(
+        // 2. 一人一报：已取消的报名允许重新报名（复用原记录，避免唯一键冲突）
+        ActivityRegistration exist = registrationMapper.selectOne(
                 new LambdaQueryWrapper<ActivityRegistration>()
                         .eq(ActivityRegistration::getActivityId, activityId)
                         .eq(ActivityRegistration::getUserId, userId));
-        if (dup > 0) {
+        if (exist != null && !"CANCELLED".equals(exist.getStatus())) {
             throw new BusinessException("您已报名该活动");
         }
         // 3. Redis 原子扣减名额（防超卖，R7）
+        //    若 key 不存在（Redis 重启 / SQL 直接导入的活动），先按 DB 真实人数初始化，避免 INCR 从 1 覆盖真实人数
         String countKey = COUNT_KEY_PREFIX + activityId;
+        if (Boolean.FALSE.equals(redisTemplate.hasKey(countKey))) {
+            int dbCount = a.getCurrentParticipants() == null ? 0 : a.getCurrentParticipants();
+            redisTemplate.opsForValue().setIfAbsent(countKey, String.valueOf(dbCount));
+        }
         Long current = redisTemplate.opsForValue().increment(countKey);
 
-        // 3.1 关键补偿：Redis 不参与数据库事务。
-        //     如果后面写报名记录失败导致事务回滚，Redis 里已经加 1 的名额必须还回去，
-        //     否则会出现"数据库没人报名、名额却被吃掉"的幽灵占位，反复几次活动就报不满了。
-        //     用事务同步器挂在 afterCompletion 上，只有未提交（回滚）时才归还。
+        // 3.1 关键补偿：Redis 不参与数据库事务，回滚时必须归还名额
         boolean txActive = TransactionSynchronizationManager.isSynchronizationActive();
         if (txActive) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -175,24 +200,30 @@ public class ActivityServiceImpl implements ActivityService {
         }
 
         if (a.getMaxParticipants() != null && current != null && current > a.getMaxParticipants()) {
-            // 超卖回滚：事务未开启时（如单元测试）同步器不会触发，这里需要手动还回去，避免重复扣减
             if (!txActive) {
                 redisTemplate.opsForValue().decrement(countKey);
             }
             throw new BusinessException("名额已满");
         }
-        // 4. 落库（以Redis计数为准，一致性由计数+唯一键保证）
+        // 4. 回写 DB 当前人数（以 Redis 计数为准）
         activityMapper.update(null,
-                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Activity>()
+                new UpdateWrapper<Activity>()
                         .eq("id", activityId)
                         .set("current_participants", current));
         // 5. 写报名记录
-        ActivityRegistration reg = new ActivityRegistration();
-        reg.setActivityId(activityId);
-        reg.setUserId(userId);
-        reg.setStatus("REGISTERED");
-        reg.setRegisterTime(LocalDateTime.now());
-        registrationMapper.insert(reg);
+        if (exist == null) {
+            ActivityRegistration reg = new ActivityRegistration();
+            reg.setActivityId(activityId);
+            reg.setUserId(userId);
+            reg.setStatus("REGISTERED");
+            reg.setRegisterTime(LocalDateTime.now());
+            registrationMapper.insert(reg);
+        } else {
+            exist.setStatus("REGISTERED");
+            exist.setRegisterTime(LocalDateTime.now());
+            exist.setCheckInTime(null);
+            registrationMapper.updateById(exist);
+        }
         // 6. 异步发布事件（通知，L7时序图）
         Map<String, Object> payload = new HashMap<>();
         payload.put("activityId", activityId);
@@ -201,7 +232,6 @@ public class ActivityServiceImpl implements ActivityService {
         eventPublisher.publish("REGISTRATION_EVENT", userId, payload);
 
         Map<String, Object> result = new HashMap<>();
-        result.put("registrationId", reg.getId());
         result.put("activityId", activityId);
         result.put("status", "REGISTERED");
         return result;
@@ -210,6 +240,7 @@ public class ActivityServiceImpl implements ActivityService {
     @Override
     @Transactional
     public void cancelRegistration(Long activityId) {
+        Activity a = getActivity(activityId);
         Long userId = UserContext.getUserId();
         ActivityRegistration reg = registrationMapper.selectOne(
                 new LambdaQueryWrapper<ActivityRegistration>()
@@ -220,12 +251,31 @@ public class ActivityServiceImpl implements ActivityService {
         }
         reg.setStatus("CANCELLED");
         registrationMapper.updateById(reg);
-        // 名额归还：key 已过期时 decrement 会得到 -1，兜底修正为 0，否则后续报名会被误判为"名额已满"
+        // 名额归还：MySQL 与 Redis 双端都减（修复此前只减 Redis、DB 人数不减的 Bug）
+        activityMapper.update(null,
+                new UpdateWrapper<Activity>().eq("id", activityId).gt("current_participants", 0)
+                        .setSql("current_participants = current_participants - 1"));
         String countKey = COUNT_KEY_PREFIX + activityId;
         Long after = redisTemplate.opsForValue().decrement(countKey);
         if (after != null && after < 0) {
             redisTemplate.opsForValue().set(countKey, "0");
         }
+    }
+
+    @Override
+    public Map<String, Object> generateCheckinCode(Long activityId) {
+        Activity a = getActivity(activityId);
+        requireOrganizerOrAdmin(a);
+        if (!"REGISTERING".equals(a.getStatus()) && !"IN_PROGRESS".equals(a.getStatus())) {
+            throw new BusinessException("活动未开始或已结束，不能生成签到码");
+        }
+        String code = String.format("%06d", RANDOM.nextInt(1000000));
+        redisTemplate.opsForValue().set(CHECKIN_CODE_PREFIX + activityId, code, CHECKIN_CODE_TTL);
+        Map<String, Object> result = new HashMap<>();
+        result.put("activityId", activityId);
+        result.put("code", code);
+        result.put("expiresIn", CHECKIN_CODE_TTL.getSeconds());
+        return result;
     }
 
     @Override
@@ -236,12 +286,12 @@ public class ActivityServiceImpl implements ActivityService {
             throw new BusinessException("活动未在进行中，不能签到");
         }
         Long userId = UserContext.getUserId();
-        // 必须已报名
+        // 必须已报名（已签到用户的报名状态为 CHECKED_IN，也属于已报名）
         Long regCount = registrationMapper.selectCount(
                 new LambdaQueryWrapper<ActivityRegistration>()
                         .eq(ActivityRegistration::getActivityId, activityId)
                         .eq(ActivityRegistration::getUserId, userId)
-                        .eq(ActivityRegistration::getStatus, "REGISTERED"));
+                        .in(ActivityRegistration::getStatus, "REGISTERED", "CHECKED_IN"));
         if (regCount == 0) {
             throw new BusinessException("未报名该活动，不能签到");
         }
@@ -253,15 +303,23 @@ public class ActivityServiceImpl implements ActivityService {
         if (ckCount > 0) {
             throw new BusinessException("已签到，请勿重复");
         }
+        // 真实签到码校验：必须与组织者生成的 6 位动态码一致且未过期
+        String cached = redisTemplate.opsForValue().get(CHECKIN_CODE_PREFIX + activityId);
+        if (!StringUtils.hasText(cached)) {
+            throw new BusinessException("签到码未生成或已过期，请联系活动组织者");
+        }
+        if (!StringUtils.hasText(code) || !cached.equals(code.trim())) {
+            throw new BusinessException("签到码错误");
+        }
         ActivityCheckin ck = new ActivityCheckin();
         ck.setActivityId(activityId);
         ck.setUserId(userId);
         ck.setCheckinTime(LocalDateTime.now());
-        ck.setCheckinMethod(StringUtils.hasText(code) ? "QR_CODE" : "MANUAL");
+        ck.setCheckinMethod("QR_CODE");
         checkinMapper.insert(ck);
         // 更新报名状态为 CHECKED_IN
         registrationMapper.update(null,
-                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<ActivityRegistration>()
+                new UpdateWrapper<ActivityRegistration>()
                         .eq("activity_id", activityId)
                         .eq("user_id", userId)
                         .set("status", "CHECKED_IN")
@@ -272,6 +330,13 @@ public class ActivityServiceImpl implements ActivityService {
         result.put("status", "CHECKED_IN");
         result.put("checkinTime", ck.getCheckinTime());
         return result;
+    }
+
+    @Override
+    public List<Map<String, Object>> registrations(Long activityId) {
+        Activity a = getActivity(activityId);
+        requireOrganizerOrAdmin(a);
+        return registrationMapper.selectRegistrationsByActivity(activityId);
     }
 
     @Override
@@ -294,20 +359,16 @@ public class ActivityServiceImpl implements ActivityService {
     @Transactional
     public void updateStatusByTime() {
         LocalDateTime now = LocalDateTime.now();
-
-        // 原来是把整张 activity 表查出来再逐条 updateById：
-        // 表里一万条活动，每分钟就要查一万行、跑一万次 update，绝大多数还是白跑。
-        // 状态推进本质是"满足条件的批量改状态"，交给数据库一条 SQL 解决，
-        // 只影响真正需要变的行，没有变更时 affected rows = 0。
+        // 批量、带条件的状态推进（只动真正需要流转的行）
         int started = activityMapper.update(null,
-                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Activity>()
+                new UpdateWrapper<Activity>()
                         .eq("status", "REGISTERING")
                         .isNotNull("start_time")
                         .le("start_time", now)
                         .set("status", "IN_PROGRESS"));
 
         int finished = activityMapper.update(null,
-                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Activity>()
+                new UpdateWrapper<Activity>()
                         .eq("status", "IN_PROGRESS")
                         .isNotNull("end_time")
                         .lt("end_time", now)

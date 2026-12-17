@@ -21,6 +21,9 @@ public class SecondhandItem {
     private String description;
     private BigDecimal price;
     private String category;
+    /** 成色：全新 / 九五新 / 九成新 / 八成新 */
+    private String conditionLevel;
+    /** 图片 URL 列表（JSON 数组字符串） */
     private String images;
     private Long sellerId;
     private Long buyerId;

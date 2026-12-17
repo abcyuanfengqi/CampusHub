@@ -4,17 +4,22 @@ import com.campushub.common.exception.BusinessException;
 import com.campushub.common.security.LoginAttemptService;
 import com.campushub.common.utils.JwtUtils;
 import com.campushub.modules.user.dto.LoginDTO;
+import com.campushub.modules.user.dto.RegisterDTO;
 import com.campushub.modules.user.entity.User;
 import com.campushub.modules.user.mapper.UserMapper;
 import com.campushub.modules.user.service.impl.UserServiceImpl;
 import com.campushub.modules.user.vo.UserVO;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.util.DigestUtils;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,7 +27,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * 登录流程单元测试（限流接入 + 成功路径）
+ * 登录/注册单元测试：限流接入、BCrypt 密码、旧 MD5 平滑升级、UserVO 脱敏
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -32,11 +37,13 @@ class UserLoginTest {
     @Mock JwtUtils jwtUtils;
     @Mock LoginAttemptService loginAttemptService;
 
+    private PasswordEncoder passwordEncoder;
     private UserServiceImpl userService;
 
     @BeforeEach
     void setUp() {
-        userService = new UserServiceImpl(userMapper, jwtUtils, loginAttemptService);
+        passwordEncoder = new BCryptPasswordEncoder();
+        userService = new UserServiceImpl(userMapper, jwtUtils, loginAttemptService, passwordEncoder);
         when(jwtUtils.generateToken(anyLong(), anyString(), anyString())).thenReturn("mock-token");
     }
 
@@ -47,7 +54,8 @@ class UserLoginTest {
         return d;
     }
 
-    private User user(String username, String rawPassword, int status) {
+    /** 旧版无盐 MD5 存储的用户 */
+    private User md5User(String username, String rawPassword, int status) {
         User u = new User();
         u.setId(1L);
         u.setUsername(username);
@@ -58,8 +66,16 @@ class UserLoginTest {
         return u;
     }
 
+    /** BCrypt 存储的用户 */
+    private User bcryptUser(String username, String rawPassword, int status) {
+        User u = md5User(username, rawPassword, status);
+        u.setPassword(passwordEncoder.encode(rawPassword));
+        return u;
+    }
+
     @Test
-    void 账号已锁定时直接拒绝且不查数据库() {
+    @DisplayName("账号已锁定时直接拒绝且不查数据库")
+    void lockedAccountRejectedWithoutDbQuery() {
         when(loginAttemptService.isLocked("admin")).thenReturn(true);
         when(loginAttemptService.remainLockMinutes("admin")).thenReturn(9L);
 
@@ -67,14 +83,14 @@ class UserLoginTest {
                 () -> userService.login(dto("admin", "123456")));
 
         assertTrue(e.getMessage().contains("9 分钟"));
-        // 锁定时不应再打数据库，避免暴力破解给库造成压力
         verify(userMapper, never()).selectOne(any());
     }
 
     @Test
-    void 密码正确时返回Token并清除失败计数() {
+    @DisplayName("BCrypt 密码正确时返回 Token 并清除失败计数")
+    void bcryptLoginSuccessReturnsToken() {
         when(loginAttemptService.isLocked("admin")).thenReturn(false);
-        when(userMapper.selectOne(any())).thenReturn(user("admin", "123456", 1));
+        when(userMapper.selectOne(any())).thenReturn(bcryptUser("admin", "123456", 1));
 
         UserVO vo = userService.login(dto("admin", "123456"));
 
@@ -85,9 +101,26 @@ class UserLoginTest {
     }
 
     @Test
-    void 密码错误时累计失败次数并提示剩余次数() {
+    @DisplayName("旧 MD5 账号登录成功后自动升级为 BCrypt")
+    void legacyMd5AccountUpgradedToBcryptAfterLogin() {
         when(loginAttemptService.isLocked("admin")).thenReturn(false);
-        when(userMapper.selectOne(any())).thenReturn(user("admin", "123456", 1));
+        User legacy = md5User("admin", "123456", 1);
+        when(userMapper.selectOne(any())).thenReturn(legacy);
+
+        UserVO vo = userService.login(dto("admin", "123456"));
+
+        assertEquals("mock-token", vo.getToken());
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userMapper, times(1)).updateById(captor.capture());
+        assertTrue(captor.getValue().getPassword().startsWith("$2"));
+        assertTrue(passwordEncoder.matches("123456", captor.getValue().getPassword()));
+    }
+
+    @Test
+    @DisplayName("密码错误时累计失败次数并提示剩余次数")
+    void wrongPasswordCountsFailure() {
+        when(loginAttemptService.isLocked("admin")).thenReturn(false);
+        when(userMapper.selectOne(any())).thenReturn(bcryptUser("admin", "123456", 1));
         when(loginAttemptService.recordFailure("admin")).thenReturn(1);
 
         BusinessException e = assertThrows(BusinessException.class,
@@ -98,9 +131,10 @@ class UserLoginTest {
     }
 
     @Test
-    void 失败次数达到上限时提示锁定() {
+    @DisplayName("失败次数达到上限时提示锁定")
+    void failureLimitShowsLockMessage() {
         when(loginAttemptService.isLocked("admin")).thenReturn(false);
-        when(userMapper.selectOne(any())).thenReturn(user("admin", "123456", 1));
+        when(userMapper.selectOne(any())).thenReturn(bcryptUser("admin", "123456", 1));
         when(loginAttemptService.recordFailure("admin")).thenReturn(5);
 
         BusinessException e = assertThrows(BusinessException.class,
@@ -110,7 +144,8 @@ class UserLoginTest {
     }
 
     @Test
-    void 用户名不存在时不泄露账号是否存在() {
+    @DisplayName("用户名不存在时不泄露账号是否存在")
+    void unknownUsernameDoesNotLeakExistence() {
         when(loginAttemptService.isLocked("ghost")).thenReturn(false);
         when(userMapper.selectOne(any())).thenReturn(null);
         when(loginAttemptService.recordFailure("ghost")).thenReturn(1);
@@ -118,19 +153,38 @@ class UserLoginTest {
         BusinessException e = assertThrows(BusinessException.class,
                 () -> userService.login(dto("ghost", "123456")));
 
-        // 文案与"密码错误"完全一致，攻击者无法据此判断账号是否注册过
         assertTrue(e.getMessage().startsWith("用户名或密码错误"));
         assertFalse(e.getMessage().contains("不存在"));
     }
 
     @Test
-    void 账号被禁用时提示禁用() {
+    @DisplayName("账号被禁用时提示禁用")
+    void disabledAccountRejected() {
         when(loginAttemptService.isLocked("admin")).thenReturn(false);
-        when(userMapper.selectOne(any())).thenReturn(user("admin", "123456", 0));
+        when(userMapper.selectOne(any())).thenReturn(bcryptUser("admin", "123456", 0));
 
         BusinessException e = assertThrows(BusinessException.class,
                 () -> userService.login(dto("admin", "123456")));
 
         assertTrue(e.getMessage().contains("禁用"));
+    }
+
+    @Test
+    @DisplayName("注册时密码使用 BCrypt 存储，不落明文/无盐哈希")
+    void registerStoresBcryptPassword() {
+        when(userMapper.selectCount(any())).thenReturn(0L);
+        RegisterDTO dto = new RegisterDTO();
+        dto.setUsername("S26051421");
+        dto.setPassword("123456");
+        dto.setNickname("杜锦超");
+
+        userService.register(dto);
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userMapper, times(1)).insert(captor.capture());
+        String stored = captor.getValue().getPassword();
+        assertTrue(stored.startsWith("$2"));
+        assertTrue(passwordEncoder.matches("123456", stored));
+        assertNotEquals("123456", stored);
     }
 }

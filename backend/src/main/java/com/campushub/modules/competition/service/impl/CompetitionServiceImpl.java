@@ -1,7 +1,9 @@
 package com.campushub.modules.competition.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.campushub.common.event.EventPublisher;
 import com.campushub.common.exception.BusinessException;
 import com.campushub.common.utils.UserContext;
 import com.campushub.modules.competition.entity.Competition;
@@ -11,6 +13,7 @@ import com.campushub.modules.competition.mapper.CompetitionMapper;
 import com.campushub.modules.competition.mapper.CompetitionTeamMapper;
 import com.campushub.modules.competition.mapper.TeamMemberMapper;
 import com.campushub.modules.competition.service.CompetitionService;
+import com.campushub.modules.competition.vo.TeamMemberVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -26,6 +29,7 @@ import java.util.Map;
 /**
  * 竞赛组队服务（M3）
  * 状态机: RECRUITING → IN_PROGRESS → FINISHED
+ * 满员控制：条件更新（member_count < max_members）保证并发下不超员
  */
 @Slf4j
 @Service
@@ -35,9 +39,13 @@ public class CompetitionServiceImpl implements CompetitionService {
     private final CompetitionMapper competitionMapper;
     private final CompetitionTeamMapper teamMapper;
     private final TeamMemberMapper memberMapper;
+    private final EventPublisher eventPublisher;
 
     @Override
     public Competition createCompetition(Competition c) {
+        if (!StringUtils.hasText(c.getName())) {
+            throw new BusinessException("竞赛名称不能为空");
+        }
         c.setStatus("RECRUITING");
         c.setCreateTime(LocalDateTime.now());
         competitionMapper.insert(c);
@@ -66,10 +74,24 @@ public class CompetitionServiceImpl implements CompetitionService {
         return c;
     }
 
+    /** 报名截止校验：超过 registerDeadline 不允许建队/入队 */
+    private void checkDeadline(Competition c) {
+        if (c.getRegisterDeadline() != null && LocalDate.now().isAfter(c.getRegisterDeadline())) {
+            throw new BusinessException("报名已于 " + c.getRegisterDeadline() + " 截止，不能建队或入队");
+        }
+    }
+
     @Override
     @Transactional
     public CompetitionTeam createTeam(Long competitionId, String name, String description, int maxMembers) {
-        getCompetition(competitionId);
+        Competition c = getCompetition(competitionId);
+        if (!"RECRUITING".equals(c.getStatus())) {
+            throw new BusinessException("竞赛当前不在报名阶段");
+        }
+        checkDeadline(c);
+        if (!StringUtils.hasText(name)) {
+            throw new BusinessException("队伍名称不能为空");
+        }
         Long userId = UserContext.getUserId();
         Long count = teamMapper.selectCount(
                 new LambdaQueryWrapper<CompetitionTeam>()
@@ -113,9 +135,11 @@ public class CompetitionServiceImpl implements CompetitionService {
         if (team == null) {
             throw new BusinessException("队伍不存在");
         }
-        if ("FULL".equals(team.getStatus()) || team.getMemberCount() >= team.getMaxMembers()) {
-            throw new BusinessException("队伍已满员");
+        Competition c = getCompetition(team.getCompetitionId());
+        if (!"RECRUITING".equals(c.getStatus())) {
+            throw new BusinessException("竞赛当前不在报名阶段");
         }
+        checkDeadline(c);
         Long userId = UserContext.getUserId();
         Long count = memberMapper.selectCount(
                 new LambdaQueryWrapper<TeamMember>()
@@ -124,6 +148,18 @@ public class CompetitionServiceImpl implements CompetitionService {
         if (count > 0) {
             throw new BusinessException("已在该队伍中（唯一键防重复）");
         }
+        if (team.getMemberCount() >= team.getMaxMembers()) {
+            throw new BusinessException("队伍已满员");
+        }
+        // 乐观锁式条件更新：只有 member_count < max_members 才 +1，并发下不会超员
+        int updated = teamMapper.update(null,
+                new UpdateWrapper<CompetitionTeam>()
+                        .eq("id", teamId)
+                        .apply("member_count < max_members")
+                        .setSql("member_count = member_count + 1"));
+        if (updated == 0) {
+            throw new BusinessException("队伍已满员");
+        }
         TeamMember member = new TeamMember();
         member.setTeamId(teamId);
         member.setUserId(userId);
@@ -131,11 +167,18 @@ public class CompetitionServiceImpl implements CompetitionService {
         member.setJoinTime(LocalDateTime.now());
         memberMapper.insert(member);
 
-        team.setMemberCount(team.getMemberCount() + 1);
-        if (team.getMemberCount() >= team.getMaxMembers()) {
-            team.setStatus("FULL");
+        CompetitionTeam after = teamMapper.selectById(teamId);
+        if (after != null && after.getMemberCount() >= after.getMaxMembers()) {
+            teamMapper.update(null, new UpdateWrapper<CompetitionTeam>()
+                    .eq("id", teamId).set("status", "FULL"));
         }
-        teamMapper.updateById(team);
+        // 异步通知队长
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("teamId", teamId);
+        payload.put("teamName", team.getName());
+        payload.put("leaderId", team.getLeaderId());
+        payload.put("memberName", UserContext.getUsername());
+        eventPublisher.publish("TEAM_JOIN_EVENT", team.getLeaderId(), payload);
     }
 
     @Override
@@ -164,11 +207,47 @@ public class CompetitionServiceImpl implements CompetitionService {
     }
 
     @Override
-    public List<TeamMember> teamMembers(Long teamId) {
-        return memberMapper.selectList(
-                new LambdaQueryWrapper<TeamMember>()
-                        .eq(TeamMember::getTeamId, teamId)
-                        .orderByDesc(TeamMember::getJoinTime));
+    @Transactional
+    public void disbandTeam(Long teamId) {
+        CompetitionTeam team = teamMapper.selectById(teamId);
+        if (team == null) {
+            throw new BusinessException("队伍不存在");
+        }
+        if (!UserContext.isAdmin() && !team.getLeaderId().equals(UserContext.getUserId())) {
+            throw new BusinessException("仅队长或管理员可解散队伍");
+        }
+        memberMapper.delete(new LambdaQueryWrapper<TeamMember>().eq(TeamMember::getTeamId, teamId));
+        teamMapper.deleteById(teamId);
+    }
+
+    @Override
+    @Transactional
+    public void kickMember(Long teamId, Long memberId) {
+        CompetitionTeam team = teamMapper.selectById(teamId);
+        if (team == null) {
+            throw new BusinessException("队伍不存在");
+        }
+        if (!UserContext.isAdmin() && !team.getLeaderId().equals(UserContext.getUserId())) {
+            throw new BusinessException("仅队长可移出成员");
+        }
+        TeamMember member = memberMapper.selectById(memberId);
+        if (member == null || !member.getTeamId().equals(teamId)) {
+            throw new BusinessException("成员不存在");
+        }
+        if ("LEADER".equals(member.getRole())) {
+            throw new BusinessException("队长不可被移出");
+        }
+        memberMapper.deleteById(memberId);
+        team.setMemberCount(Math.max(1, team.getMemberCount() - 1));
+        if ("FULL".equals(team.getStatus())) {
+            team.setStatus("RECRUITING");
+        }
+        teamMapper.updateById(team);
+    }
+
+    @Override
+    public List<TeamMemberVO> teamMembers(Long teamId) {
+        return memberMapper.selectTeamMemberVO(teamId);
     }
 
     @Override
@@ -180,6 +259,7 @@ public class CompetitionServiceImpl implements CompetitionService {
             Map<String, Object> map = new HashMap<>();
             map.put("teamId", m.getTeamId());
             map.put("teamName", team != null ? team.getName() : "已删除");
+            map.put("competitionId", team != null ? team.getCompetitionId() : null);
             map.put("role", m.getRole());
             map.put("joinTime", m.getJoinTime());
             return map;
@@ -190,18 +270,16 @@ public class CompetitionServiceImpl implements CompetitionService {
     @Transactional
     public void updateStatus() {
         LocalDate today = LocalDate.now();
-
-        // 与活动模块同样的思路：不再全表遍历逐条 updateById，
-        // 改成两条带条件的批量更新，只动真正需要流转的记录。
+        // 批量、带条件的状态推进
         int started = competitionMapper.update(null,
-                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Competition>()
+                new UpdateWrapper<Competition>()
                         .eq("status", "RECRUITING")
                         .isNotNull("start_date")
                         .le("start_date", today)
                         .set("status", "IN_PROGRESS"));
 
         int finished = competitionMapper.update(null,
-                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Competition>()
+                new UpdateWrapper<Competition>()
                         .eq("status", "IN_PROGRESS")
                         .isNotNull("end_date")
                         .lt("end_date", today)

@@ -1,12 +1,14 @@
 package com.campushub.modules.competition.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.campushub.common.annotation.AuditLog;
+import com.campushub.common.annotation.RequireRole;
 import com.campushub.common.result.Result;
 import com.campushub.common.utils.UserContext;
 import com.campushub.modules.competition.entity.Competition;
 import com.campushub.modules.competition.entity.CompetitionTeam;
-import com.campushub.modules.competition.entity.TeamMember;
 import com.campushub.modules.competition.service.CompetitionService;
+import com.campushub.modules.competition.vo.TeamMemberVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,8 +25,10 @@ public class CompetitionController {
 
     private final CompetitionService competitionService;
 
-    /** 发布竞赛（状态 RECRUITING） */
+    /** 发布竞赛（仅管理员或社长） */
     @PostMapping
+    @RequireRole({"ADMIN", "CLUB_LEADER"})
+    @AuditLog(module = "竞赛组队", action = "发布竞赛")
     public Result<Competition> create(@RequestBody Competition c) {
         return Result.success(competitionService.createCompetition(c));
     }
@@ -38,6 +42,18 @@ public class CompetitionController {
         return Result.success(competitionService.pageCompetitions(page, size, keyword, level));
     }
 
+    /** 我的队伍（放在 /{id} 之前） */
+    @GetMapping("/mine")
+    public Result<List<Map<String, Object>>> mine() {
+        return Result.success(competitionService.myTeams(UserContext.getUserId()));
+    }
+
+    /** 队伍成员（放在 /{id} 之前） */
+    @GetMapping("/team/{teamId}/members")
+    public Result<List<TeamMemberVO>> members(@PathVariable Long teamId) {
+        return Result.success(competitionService.teamMembers(teamId));
+    }
+
     /** 竞赛详情 */
     @GetMapping("/{id}")
     public Result<Competition> detail(@PathVariable Long id) {
@@ -47,7 +63,7 @@ public class CompetitionController {
     /** 创建队伍 */
     @PostMapping("/{id}/team")
     public Result<CompetitionTeam> createTeam(@PathVariable Long id, @RequestBody Map<String, Object> body) {
-        String name = (String) body.getOrDefault("name", "未命名队伍");
+        String name = (String) body.getOrDefault("name", "");
         String desc = (String) body.getOrDefault("description", "");
         int max = body.get("maxMembers") == null ? 5 : Integer.parseInt(body.get("maxMembers").toString());
         return Result.success(competitionService.createTeam(id, name, desc, max));
@@ -73,15 +89,17 @@ public class CompetitionController {
         return Result.success();
     }
 
-    /** 队伍成员 */
-    @GetMapping("/team/{teamId}/members")
-    public Result<List<TeamMember>> members(@PathVariable Long teamId) {
-        return Result.success(competitionService.teamMembers(teamId));
+    /** 解散队伍（队长或管理员） */
+    @DeleteMapping("/team/{teamId}")
+    public Result<Void> disband(@PathVariable Long teamId) {
+        competitionService.disbandTeam(teamId);
+        return Result.success();
     }
 
-    /** 我的队伍 */
-    @GetMapping("/mine")
-    public Result<List<Map<String, Object>>> mine() {
-        return Result.success(competitionService.myTeams(UserContext.getUserId()));
+    /** 移出成员（队长或管理员） */
+    @DeleteMapping("/team/{teamId}/member/{memberId}")
+    public Result<Void> kick(@PathVariable Long teamId, @PathVariable Long memberId) {
+        competitionService.kickMember(teamId, memberId);
+        return Result.success();
     }
 }

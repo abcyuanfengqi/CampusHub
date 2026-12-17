@@ -26,6 +26,11 @@ public class UserContext {
         return id;
     }
 
+    /** 取当前用户ID（未登录返回 null，供审计等非强制场景使用） */
+    public static Long getUserIdOrNull() {
+        return USER_ID.get();
+    }
+
     public static String getUsername() {
         return USERNAME.get();
     }
@@ -37,6 +42,10 @@ public class UserContext {
 
     public static boolean isAdmin() {
         return "ADMIN".equals(getRole());
+    }
+
+    public static boolean isLeader() {
+        return "CLUB_LEADER".equals(getRole());
     }
 
     public static void clear() {

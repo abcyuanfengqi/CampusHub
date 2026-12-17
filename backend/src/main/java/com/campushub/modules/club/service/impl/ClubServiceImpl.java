@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campushub.common.event.EventPublisher;
 import com.campushub.common.exception.BusinessException;
+import com.campushub.common.utils.UserContext;
 import com.campushub.modules.club.entity.Club;
 import com.campushub.modules.club.entity.ClubMember;
 import com.campushub.modules.club.entity.ClubPost;
@@ -11,6 +12,7 @@ import com.campushub.modules.club.mapper.ClubMapper;
 import com.campushub.modules.club.mapper.ClubMemberMapper;
 import com.campushub.modules.club.mapper.ClubPostMapper;
 import com.campushub.modules.club.service.ClubService;
+import com.campushub.modules.club.vo.ClubMemberVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +26,7 @@ import java.util.Map;
 /**
  * 社团模块服务（M2）
  * 状态机：PENDING → APPROVED / REJECTED → DISBANDED
+ * 招新审批流：申请(PENDING) → 社长审批 → APPROVED / REJECTED
  */
 @Service
 @RequiredArgsConstructor
@@ -34,15 +37,31 @@ public class ClubServiceImpl implements ClubService {
     private final ClubPostMapper clubPostMapper;
     private final EventPublisher eventPublisher;
 
+    /** 当前操作者是否为该社团社长或管理员 */
+    private boolean isLeaderOrAdmin(Club club) {
+        return UserContext.isAdmin() || club.getLeaderId().equals(UserContext.getUserId());
+    }
+
+    /** 当前操作者是否为该社团已通过的成员（含社长） */
+    private boolean isApprovedMember(Long clubId, Long userId) {
+        Long count = clubMemberMapper.selectCount(new LambdaQueryWrapper<ClubMember>()
+                .eq(ClubMember::getClubId, clubId)
+                .eq(ClubMember::getUserId, userId)
+                .eq(ClubMember::getStatus, "APPROVED"));
+        return count != null && count > 0;
+    }
+
     @Override
     @Transactional
     public Club createClub(Club club) {
+        if (!StringUtils.hasText(club.getName())) {
+            throw new BusinessException("社团名称不能为空");
+        }
         Long count = clubMapper.selectCount(
                 new LambdaQueryWrapper<Club>().eq(Club::getName, club.getName()));
         if (count > 0) {
             throw new BusinessException("社团名称已存在");
         }
-        club.setLeaderId(club.getLeaderId());
         club.setMemberCount(1);
         club.setStatus("PENDING");
         club.setCreateTime(LocalDateTime.now());
@@ -84,6 +103,10 @@ public class ClubServiceImpl implements ClubService {
     @Transactional
     public Club disband(Long clubId) {
         Club club = getClub(clubId);
+        // 仅社长本人或管理员可解散（修复任意登录用户可解散社团的越权漏洞）
+        if (!isLeaderOrAdmin(club)) {
+            throw new BusinessException("仅社长或管理员可解散社团");
+        }
         if ("DISBANDED".equals(club.getStatus())) {
             throw new BusinessException("社团已解散");
         }
@@ -97,15 +120,19 @@ public class ClubServiceImpl implements ClubService {
     @Transactional
     public Club updateClub(Club club) {
         Club exist = getClub(club.getId());
-        if (!exist.getLeaderId().equals(club.getLeaderId())) {
+        if (!isLeaderOrAdmin(exist)) {
             throw new BusinessException("仅社长可修改社团资料");
         }
         if ("DISBANDED".equals(exist.getStatus())) {
             throw new BusinessException("社团已解散");
         }
+        // 不允许通过编辑接口篡改状态/成员数/社长
+        club.setStatus(null);
+        club.setMemberCount(null);
+        club.setLeaderId(null);
         club.setUpdateTime(LocalDateTime.now());
         clubMapper.updateById(club);
-        return club;
+        return getClub(club.getId());
     }
 
     @Override
@@ -149,43 +176,89 @@ public class ClubServiceImpl implements ClubService {
     }
 
     @Override
-    public List<ClubMember> members(Long clubId) {
-        return clubMemberMapper.selectList(
-                new LambdaQueryWrapper<ClubMember>()
-                        .eq(ClubMember::getClubId, clubId)
-                        .orderByDesc(ClubMember::getJoinTime));
+    public List<ClubMemberVO> members(Long clubId) {
+        return clubMemberMapper.selectMemberVOByClubId(clubId);
     }
 
     @Override
     @Transactional
-    public void applyJoin(Long clubId) {
+    public void applyJoin(Long clubId, String reason) {
         Club club = getClub(clubId);
         if (!"APPROVED".equals(club.getStatus())) {
             throw new BusinessException("社团未通过审批，暂不能加入");
         }
-        Long userId = com.campushub.common.utils.UserContext.getUserId();
-        Long count = clubMemberMapper.selectCount(
+        Long userId = UserContext.getUserId();
+        if (club.getLeaderId().equals(userId)) {
+            throw new BusinessException("您已是该社团社长");
+        }
+        ClubMember exist = clubMemberMapper.selectOne(
                 new LambdaQueryWrapper<ClubMember>()
                         .eq(ClubMember::getClubId, clubId)
                         .eq(ClubMember::getUserId, userId));
-        if (count > 0) {
-            throw new BusinessException("已申请过该社团（唯一键防重复）");
+        if (exist != null) {
+            if ("REJECTED".equals(exist.getStatus())) {
+                // 被驳回后允许再次申请：复用同一条记录（唯一键限制不能重复插入）
+                exist.setStatus("PENDING");
+                exist.setApplyReason(reason);
+                exist.setJoinTime(LocalDateTime.now());
+                clubMemberMapper.updateById(exist);
+                return;
+            }
+            throw new BusinessException("PENDING".equals(exist.getStatus()) ? "入社申请已提交，等待社长审批" : "您已加入该社团");
         }
+        // 招新审批流第一步：只创建 PENDING 申请，不直接入社、不增加成员数
         ClubMember member = new ClubMember();
         member.setClubId(clubId);
         member.setUserId(userId);
         member.setRole("MEMBER");
-        member.setStatus("APPROVED");
+        member.setStatus("PENDING");
+        member.setApplyReason(reason);
         member.setJoinTime(LocalDateTime.now());
         clubMemberMapper.insert(member);
-        club.setMemberCount(club.getMemberCount() + 1);
-        club.setUpdateTime(LocalDateTime.now());
-        clubMapper.updateById(club);
     }
 
     @Override
     @Transactional
     public void approveMember(Long clubId, Long memberId, boolean pass) {
+        Club club = getClub(clubId);
+        if (!isLeaderOrAdmin(club)) {
+            throw new BusinessException("仅社长或管理员可审批入社申请");
+        }
+        ClubMember member = clubMemberMapper.selectById(memberId);
+        if (member == null || !member.getClubId().equals(clubId)) {
+            throw new BusinessException("成员记录不存在");
+        }
+        if ("LEADER".equals(member.getRole())) {
+            throw new BusinessException("社长不可被审批或移除");
+        }
+        if (!"PENDING".equals(member.getStatus())) {
+            throw new BusinessException("该申请已处理");
+        }
+        member.setStatus(pass ? "APPROVED" : "REJECTED");
+        clubMemberMapper.updateById(member);
+        if (pass) {
+            // 通过后才真正计入成员数
+            club.setMemberCount((club.getMemberCount() == null ? 0 : club.getMemberCount()) + 1);
+            club.setUpdateTime(LocalDateTime.now());
+            clubMapper.updateById(club);
+        }
+        // 异步通知申请人审批结果
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("clubId", clubId);
+        payload.put("clubName", club.getName());
+        payload.put("memberId", memberId);
+        payload.put("userId", member.getUserId());
+        payload.put("result", pass ? "APPROVED" : "REJECTED");
+        eventPublisher.publish("CLUB_JOIN_EVENT", member.getUserId(), payload);
+    }
+
+    @Override
+    @Transactional
+    public void removeMember(Long clubId, Long memberId) {
+        Club club = getClub(clubId);
+        if (!isLeaderOrAdmin(club)) {
+            throw new BusinessException("仅社长或管理员可移除成员");
+        }
         ClubMember member = clubMemberMapper.selectById(memberId);
         if (member == null || !member.getClubId().equals(clubId)) {
             throw new BusinessException("成员记录不存在");
@@ -193,28 +266,50 @@ public class ClubServiceImpl implements ClubService {
         if ("LEADER".equals(member.getRole())) {
             throw new BusinessException("社长不可被移除");
         }
-        member.setStatus(pass ? "APPROVED" : "REJECTED");
-        clubMemberMapper.updateById(member);
-    }
-
-    @Override
-    @Transactional
-    public void leave(Long clubId) {
-        Long userId = com.campushub.common.utils.UserContext.getUserId();
-        clubMemberMapper.delete(
-                new LambdaQueryWrapper<ClubMember>()
-                        .eq(ClubMember::getClubId, clubId)
-                        .eq(ClubMember::getUserId, userId));
-        Club club = getClub(clubId);
-        if (club.getMemberCount() > 1) {
-            club.setMemberCount(club.getMemberCount() - 1);
+        boolean wasApproved = "APPROVED".equals(member.getStatus());
+        clubMemberMapper.deleteById(memberId);
+        if (wasApproved) {
+            int now = club.getMemberCount() == null ? 1 : Math.max(1, club.getMemberCount() - 1);
+            club.setMemberCount(now);
             club.setUpdateTime(LocalDateTime.now());
             clubMapper.updateById(club);
         }
     }
 
     @Override
+    @Transactional
+    public void leave(Long clubId) {
+        Long userId = UserContext.getUserId();
+        ClubMember member = clubMemberMapper.selectOne(
+                new LambdaQueryWrapper<ClubMember>()
+                        .eq(ClubMember::getClubId, clubId)
+                        .eq(ClubMember::getUserId, userId));
+        if (member == null) {
+            throw new BusinessException("您不在该社团中");
+        }
+        if ("LEADER".equals(member.getRole())) {
+            throw new BusinessException("社长不可退出社团，可解散社团");
+        }
+        clubMemberMapper.deleteById(member.getId());
+        if ("APPROVED".equals(member.getStatus())) {
+            Club club = getClub(clubId);
+            if (club.getMemberCount() != null && club.getMemberCount() > 1) {
+                club.setMemberCount(club.getMemberCount() - 1);
+                club.setUpdateTime(LocalDateTime.now());
+                clubMapper.updateById(club);
+            }
+        }
+    }
+
+    @Override
     public ClubPost publishPost(ClubPost post) {
+        Club club = getClub(post.getClubId());
+        if (!isLeaderOrAdmin(club) && !isApprovedMember(post.getClubId(), post.getUserId())) {
+            throw new BusinessException("仅社团成员可发布动态");
+        }
+        if (!StringUtils.hasText(post.getTitle()) && !StringUtils.hasText(post.getContent())) {
+            throw new BusinessException("动态内容不能为空");
+        }
         post.setCreateTime(LocalDateTime.now());
         clubPostMapper.insert(post);
         return post;

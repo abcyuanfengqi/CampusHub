@@ -5,11 +5,14 @@
 CREATE TABLE IF NOT EXISTS sys_user (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   username VARCHAR(50) UNIQUE NOT NULL COMMENT '用户名',
-  password VARCHAR(100) NOT NULL COMMENT '密码(MD5)',
+  password VARCHAR(100) NOT NULL COMMENT '密码(BCrypt)',
   nickname VARCHAR(50) COMMENT '昵称',
   email VARCHAR(100) COMMENT '邮箱',
   phone VARCHAR(20) COMMENT '手机号',
   avatar VARCHAR(255) COMMENT '头像URL',
+  department VARCHAR(100) COMMENT '院系',
+  student_no VARCHAR(50) COMMENT '学号',
+  skills VARCHAR(255) COMMENT '技能标签',
   role VARCHAR(20) DEFAULT 'STUDENT' COMMENT '角色: STUDENT/CLUB_LEADER/ADMIN',
   status TINYINT DEFAULT 1 COMMENT '状态: 0禁用 1正常',
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -37,6 +40,7 @@ CREATE TABLE IF NOT EXISTS club_member (
   user_id BIGINT NOT NULL COMMENT '用户ID',
   role VARCHAR(20) DEFAULT 'MEMBER' COMMENT '角色: LEADER/MEMBER',
   status VARCHAR(20) DEFAULT 'PENDING' COMMENT '状态: PENDING/APPROVED/REJECTED',
+  apply_reason VARCHAR(255) COMMENT '申请理由',
   join_time DATETIME DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_club_user (club_id, user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='社团成员表';
@@ -113,6 +117,7 @@ CREATE TABLE IF NOT EXISTS secondhand_item (
   description TEXT COMMENT '商品描述',
   price DECIMAL(10,2) COMMENT '价格',
   category VARCHAR(50) COMMENT '分类: 教材/电子/生活用品/其他',
+  condition_level VARCHAR(20) DEFAULT '九成新' COMMENT '成色',
   images TEXT COMMENT '图片URL列表(JSON数组)',
   seller_id BIGINT NOT NULL COMMENT '卖家ID',
   buyer_id BIGINT COMMENT '买家ID',
@@ -128,6 +133,7 @@ CREATE TABLE IF NOT EXISTS lost_found (
   title VARCHAR(200) NOT NULL COMMENT '标题',
   description TEXT COMMENT '描述',
   location VARCHAR(200) COMMENT '丢失/拾到地点',
+  contact VARCHAR(100) COMMENT '联系方式',
   lost_date DATE COMMENT '丢失/拾到日期',
   images TEXT COMMENT '图片URL列表',
   publisher_id BIGINT NOT NULL COMMENT '发布人ID',
@@ -238,7 +244,7 @@ CREATE TABLE IF NOT EXISTS stat_daily (
 
 -- 插入初始数据
 INSERT INTO sys_user (username, password, nickname, role) VALUES 
-('admin', 'e10adc3949ba59abbe56e057f20f883e', '管理员', 'ADMIN'),
-('student', 'e10adc3949ba59abbe56e057f20f883e', '同学', 'STUDENT');
+('admin', '$2a$10$XKksBZSN6UM6kDSikToc6OLfBsCOR6qyH5UZ4RrbuZzyB1qoUk/Di', '管理员', 'ADMIN'),
+('student', '$2a$10$XKksBZSN6UM6kDSikToc6OLfBsCOR6qyH5UZ4RrbuZzyB1qoUk/Di', '同学', 'STUDENT');
 
 SELECT '所有19张表创建完成!' AS result;

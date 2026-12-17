@@ -10,9 +10,10 @@ public interface UserService {
     UserVO login(LoginDTO dto);
     UserVO register(RegisterDTO dto);
     UserVO getCurrentUser();
-    User getUserById(Long id);
+    UserVO getUserById(Long id);
     UserVO updateProfile(User user);
-    Page<User> pageUsers(int page, int size, String keyword);
+    Page<UserVO> pageUsers(int page, int size, String keyword);
     void changeStatus(Long userId, Integer status);
     void changeRole(Long userId, String role);
+    void changePassword(String oldPassword, String newPassword);
 }
