@@ -1,77 +1,66 @@
 <template>
-  <el-container style="height: 100vh">
-    <el-aside width="216px" class="sidebar">
-      <div class="logo">
-        <span class="logo-badge">CH</span>
-        <span class="logo-text">CampusHub</span>
+  <el-container class="layout">
+    <el-aside :width="collapsed ? '64px' : '216px'" class="sidebar">
+      <div class="logo" @click="router.push('/dashboard')">
+        <span class="logo-badge"><el-icon :size="18"><School /></el-icon></span>
+        <span v-show="!collapsed" class="logo-text">CampusHub</span>
       </div>
-      <el-menu
-        :default-active="activeMenu"
-        background-color="transparent"
-        text-color="#AAB6D9"
-        active-text-color="#FFFFFF"
-        router
-        class="side-menu"
-      >
-        <el-menu-item index="/dashboard">
-          <el-icon><HomeFilled /></el-icon>
-          <span>首页</span>
-        </el-menu-item>
-        <el-menu-item index="/club">
-          <el-icon><OfficeBuilding /></el-icon>
-          <span>社团管理</span>
-        </el-menu-item>
-        <el-menu-item index="/competition">
-          <el-icon><Trophy /></el-icon>
-          <span>竞赛组队</span>
-        </el-menu-item>
-        <el-menu-item index="/activity">
-          <el-icon><Calendar /></el-icon>
-          <span>活动管理</span>
-        </el-menu-item>
-        <el-menu-item index="/secondhand">
-          <el-icon><ShoppingCart /></el-icon>
-          <span>二手闲置</span>
-        </el-menu-item>
-        <el-menu-item index="/lostfound">
-          <el-icon><Search /></el-icon>
-          <span>失物招领</span>
-        </el-menu-item>
-        <el-menu-item index="/notify">
-          <el-icon><Bell /></el-icon>
-          <span>消息中心</span>
-        </el-menu-item>
-        <el-menu-item index="/stat" v-if="isAdmin">
-          <el-icon><DataAnalysis /></el-icon>
-          <span>数据看板</span>
-        </el-menu-item>
-        <el-menu-item index="/profile">
-          <el-icon><User /></el-icon>
-          <span>个人信息</span>
+      <el-menu :default-active="activeMenu" :collapse="collapsed" router class="side-menu">
+        <el-menu-item v-for="m in menus" :key="m.path" :index="m.path">
+          <el-icon><component :is="m.icon" /></el-icon>
+          <template #title>{{ m.title }}</template>
         </el-menu-item>
       </el-menu>
-      <div class="sidebar-footer">软件体系架构课程设计</div>
     </el-aside>
-    <el-container>
+
+    <el-container class="main-wrap">
       <el-header class="header">
-        <div class="header-title">
-          <span class="title-main">校园服务中心</span>
-          <span class="title-sub">Student Service Center</span>
+        <div class="header-left">
+          <el-button text class="icon-btn" @click="collapsed = !collapsed">
+            <el-icon :size="18"><component :is="collapsed ? 'Expand' : 'Fold'" /></el-icon>
+          </el-button>
+          <el-breadcrumb separator="/">
+            <el-breadcrumb-item :to="{ path: '/dashboard' }">首页</el-breadcrumb-item>
+            <el-breadcrumb-item v-if="route.meta.title && route.path !== '/dashboard'">{{ route.meta.title }}</el-breadcrumb-item>
+          </el-breadcrumb>
         </div>
-        <el-dropdown>
-          <span class="user-info">
-            <span class="avatar">{{ avatarText }}</span>
-            <span class="uname">{{ username }}</span>
-            <span class="role-tag">{{ roleText }}</span>
-          </span>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item @click="goProfile">个人信息</el-dropdown-item>
-              <el-dropdown-item divided @click="handleLogout">退出登录</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+
+        <div class="header-right">
+          <el-input
+            v-model="keyword"
+            class="global-search"
+            placeholder="搜索活动 / 社团 / 二手 / 失物"
+            clearable
+            @keyup.enter="doSearch"
+          >
+            <template #prefix><el-icon><Search /></el-icon></template>
+          </el-input>
+
+          <el-badge :value="notifyStore.unread" :hidden="!notifyStore.unread" :max="99">
+            <el-button text class="icon-btn" @click="router.push('/notify')">
+              <el-icon :size="18"><Bell /></el-icon>
+            </el-button>
+          </el-badge>
+
+          <el-dropdown trigger="click" @command="onCommand">
+            <div class="user-chip">
+              <el-avatar :size="30" :src="imgUrl(userStore.user.avatar)">
+                {{ userStore.displayName.charAt(0).toUpperCase() }}
+              </el-avatar>
+              <span class="uname">{{ userStore.displayName }}</span>
+              <el-tag size="small" effect="plain" type="primary">{{ userStore.roleText }}</el-tag>
+            </div>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="profile">个人中心</el-dropdown-item>
+                <el-dropdown-item command="notify">消息中心</el-dropdown-item>
+                <el-dropdown-item divided command="logout">退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
       </el-header>
+
       <el-main class="main-area">
         <router-view />
       </el-main>
@@ -80,129 +69,126 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useUserStore } from '../stores/user'
+import { useNotifyStore } from '../stores/notify'
+import { imgUrl } from '../utils/format'
 
 const route = useRoute()
 const router = useRouter()
-const activeMenu = ref(route.path)
-const username = ref(localStorage.getItem('username') || '用户')
-const role = ref(localStorage.getItem('role') || 'STUDENT')
-const isAdmin = computed(() => role.value === 'ADMIN')
-const roleText = computed(() => ({ ADMIN: '管理员', STUDENT: '学生', CLUB_LEADER: '社长' }[role.value] || role.value))
-const avatarText = computed(() => (username.value || 'U').charAt(0).toUpperCase())
+const userStore = useUserStore()
+const notifyStore = useNotifyStore()
 
-const goProfile = () => router.push('/profile')
-const handleLogout = () => {
-  localStorage.removeItem('token')
-  localStorage.removeItem('username')
-  localStorage.removeItem('role')
-  router.push('/login')
+const collapsed = ref(false)
+const keyword = ref('')
+
+// 响应式高亮：跟随路由变化；详情页通过 meta.activeMenu 指向所属列表
+const activeMenu = computed(() => route.meta.activeMenu || route.path)
+
+const menus = computed(() => {
+  const list = [
+    { path: '/dashboard', title: '首页', icon: 'House' },
+    { path: '/club', title: '社团', icon: 'OfficeBuilding' },
+    { path: '/competition', title: '竞赛组队', icon: 'Trophy' },
+    { path: '/activity', title: '活动', icon: 'Calendar' },
+    { path: '/secondhand', title: '二手闲置', icon: 'ShoppingCart' },
+    { path: '/lostfound', title: '失物招领', icon: 'Search' },
+    { path: '/notify', title: '消息中心', icon: 'Bell' },
+    { path: '/profile', title: '个人中心', icon: 'User' }
+  ]
+  if (userStore.isAdmin) {
+    list.push({ path: '/stat', title: '数据看板', icon: 'DataLine' })
+    list.push({ path: '/admin', title: '管理后台', icon: 'Setting' })
+  }
+  return list
+})
+
+const doSearch = () => {
+  if (!keyword.value.trim()) return
+  router.push({ path: '/search', query: { q: keyword.value.trim() } })
 }
+
+const onCommand = (cmd) => {
+  if (cmd === 'profile') router.push('/profile')
+  if (cmd === 'notify') router.push('/notify')
+  if (cmd === 'logout') {
+    userStore.logout()
+    router.push('/login')
+  }
+}
+
+onMounted(() => {
+  notifyStore.fetchUnread()
+})
 </script>
 
 <style scoped>
+.layout { height: 100vh; }
+
 .sidebar {
-  background: linear-gradient(180deg, #232B5E 0%, #30419E 60%, #4A4FC4 100%);
+  background: #fff;
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
+  transition: width 0.2s ease;
+  overflow: hidden;
 }
 .logo {
-  height: 64px;
+  height: 60px;
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 10px;
+  padding: 0 16px;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 .logo-badge {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #6FA8FF, #9D6BFF);
+  width: 32px; height: 32px; border-radius: 9px;
+  background: var(--brand);
   color: #fff;
-  font-size: 15px;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 10px rgba(120, 120, 255, 0.45);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
 }
-.logo-text {
-  color: #fff;
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-}
-.side-menu {
-  border-right: none;
-  flex: 1;
-  padding: 6px 10px;
-}
+.logo-text { font-size: 17px; font-weight: 700; color: var(--text-main); letter-spacing: 0.3px; }
+.side-menu { border-right: none; flex: 1; padding: 6px 8px; }
 .side-menu :deep(.el-menu-item) {
-  height: 46px;
-  line-height: 46px;
-  border-radius: 10px;
-  margin-bottom: 4px;
+  height: 44px; line-height: 44px; border-radius: 8px; margin-bottom: 2px;
+  color: var(--text-sub);
 }
+.side-menu :deep(.el-menu-item:hover) { background: var(--bg-page); color: var(--text-main); }
 .side-menu :deep(.el-menu-item.is-active) {
-  background: linear-gradient(90deg, rgba(122, 150, 255, 0.9), rgba(157, 107, 255, 0.85));
-  box-shadow: 0 4px 12px rgba(120, 120, 255, 0.35);
+  background: var(--brand-soft);
+  color: var(--brand);
   font-weight: 600;
 }
-.side-menu :deep(.el-menu-item:hover) {
-  background: rgba(255, 255, 255, 0.1);
-}
-.sidebar-footer {
-  padding: 14px 0;
-  text-align: center;
-  color: rgba(255, 255, 255, 0.35);
-  font-size: 11px;
-}
+
+.main-wrap { min-width: 0; }
 .header {
+  height: 60px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   background: #fff;
-  box-shadow: 0 2px 12px rgba(40, 55, 130, 0.08);
-  z-index: 2;
-  height: 64px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 18px;
+  gap: 16px;
 }
-.header-title { display: flex; align-items: baseline; gap: 12px; }
-.title-main { font-size: 17px; font-weight: 700; color: var(--text-main); }
-.title-sub { font-size: 12px; color: #A0A7C8; letter-spacing: 0.5px; }
-.user-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  padding: 6px 10px;
-  border-radius: 10px;
-  transition: background 0.2s;
+.header-left { display: flex; align-items: center; gap: 10px; }
+.icon-btn { color: var(--text-sub); padding: 6px; }
+.icon-btn:hover { color: var(--brand); background: var(--brand-soft); }
+.header-right { display: flex; align-items: center; gap: 10px; }
+.global-search { width: 260px; }
+.user-chip {
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  padding: 4px 8px; border-radius: 8px;
 }
-.user-info:hover { background: #F0F4FF; }
-.avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #5B7FFF, #9D6BFF);
-  color: #fff;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-}
-.uname { font-weight: 600; color: var(--text-main); }
-.role-tag {
-  background: #F0F4FF;
-  color: var(--brand);
-  font-size: 12px;
-  padding: 3px 10px;
-  border-radius: 20px;
-  font-weight: 600;
-}
+.user-chip:hover { background: var(--bg-page); }
+.uname { font-weight: 500; color: var(--text-main); font-size: 13px; }
+
 .main-area {
   background: var(--bg-page);
-  padding: 22px 24px;
+  padding: 20px 22px;
+  overflow-y: auto;
 }
 </style>

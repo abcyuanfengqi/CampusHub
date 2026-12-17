@@ -1,129 +1,317 @@
 <template>
   <div>
-    <h2 class="page-title">二手闲置</h2>
-    <div class="toolbar">
-      <el-input v-model="keyword" placeholder="搜索商品" clearable style="width: 220px" @keyup.enter="load" />
-      <el-select v-model="category" placeholder="分类" clearable style="width: 140px">
-        <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
-      </el-select>
-      <el-button type="primary" @click="load">查询</el-button>
-      <el-button type="success" @click="showCreate = true" style="margin-left: auto">＋ 发布闲置</el-button>
+    <div class="head-row">
+      <h2 class="page-title" style="margin: 0">二手闲置</h2>
+      <el-button type="primary" :icon="Plus" @click="openCreate">发布闲置</el-button>
     </div>
 
-    <el-row :gutter="18">
-      <el-col :span="8" v-for="item in list" :key="item.id">
-        <div class="sh-card hover-card">
-          <div class="sh-head">
-            <span class="sh-cat">{{ item.category }}</span>
-            <span class="sh-status" :style="{ background: statusBg(item.status) }">{{ statusText(item.status) }}</span>
-          </div>
-          <div class="sh-title">{{ item.title }}</div>
-          <div class="sh-desc">{{ item.description }}</div>
-          <div class="sh-price">¥ {{ item.price }}</div>
-          <div class="sh-actions">
-            <el-button size="small" type="primary" round @click="reserve(item.id)" v-if="item.status === 'ON_SALE'">预约购买</el-button>
-            <el-button size="small" type="success" round @click="sell(item.id)" v-if="item.status === 'RESERVED'">确认成交</el-button>
+    <div class="toolbar" style="margin-top: 16px">
+      <el-input v-model="keyword" placeholder="搜索商品" clearable style="width: 220px" @keyup.enter="reload" @clear="reload">
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <div class="filter-pills">
+        <span class="pill" :class="{ active: category === '' }" @click="setCategory('')">全部</span>
+        <span class="pill" v-for="c in categories" :key="c" :class="{ active: category === c }" @click="setCategory(c)">{{ c }}</span>
+      </div>
+      <el-select v-model="sort" style="width: 150px; margin-left: auto" size="small">
+        <el-option label="最新发布" value="latest" />
+        <el-option label="价格从低到高" value="priceAsc" />
+        <el-option label="价格从高到低" value="priceDesc" />
+      </el-select>
+    </div>
+
+    <div v-if="loading" class="skeleton-grid">
+      <el-skeleton v-for="i in 6" :key="i" animated>
+        <template #template>
+          <div class="card"><el-skeleton-item variant="image" style="height: 140px" /><el-skeleton-item variant="h3" style="margin-top: 10px" /><el-skeleton-item variant="text" /></div>
+        </template>
+      </el-skeleton>
+    </div>
+    <template v-else>
+      <div class="grid" v-if="sortedList.length">
+        <div class="sh-card hover-card" v-for="item in sortedList" :key="item.id" @click="openDetail(item)">
+          <CoverBox :src="firstImage(item.images)" icon="ShoppingCart" :height="140" bg="var(--success-soft)" />
+          <div class="sh-body">
+            <div class="sh-head">
+              <el-tag size="small" effect="plain" type="info">{{ item.category || '其他' }}</el-tag>
+              <el-tag size="small" :type="statusOf(SECONDHAND_STATUS, item.status).type" effect="light">{{ statusOf(SECONDHAND_STATUS, item.status).text }}</el-tag>
+            </div>
+            <div class="sh-title ellipsis">{{ item.title }}</div>
+            <div class="sh-desc clamp-2">{{ item.description || '暂无描述' }}</div>
+            <div class="sh-foot">
+              <span class="price num">¥ {{ item.price }}</span>
+              <span class="muted fs-12">{{ item.conditionLevel || '九成新' }}</span>
+            </div>
           </div>
         </div>
-      </el-col>
-    </el-row>
-    <el-empty v-if="!list.length" description="暂无闲置商品" style="margin-top: 40px" />
+      </div>
+      <el-empty v-else description="暂无闲置商品" />
+      <el-pagination v-if="total > size" layout="total, prev, pager, next" :total="total" :page-size="size" :current-page="page" @current-change="onPageChange" />
+    </template>
 
-    <el-dialog v-model="showCreate" title="发布闲置" width="500px">
+    <!-- 商品详情抽屉 -->
+    <el-drawer v-model="drawer" size="560px" :title="detail?.title || '商品详情'">
+      <div v-if="detail" class="drawer-body">
+        <el-carousel v-if="detailImages.length" height="260px" indicator-position="outside">
+          <el-carousel-item v-for="(img, i) in detailImages" :key="i">
+            <img :src="imgUrl(img)" class="drawer-img" alt="" />
+          </el-carousel-item>
+        </el-carousel>
+        <div v-else class="cover" style="height: 200px; background: var(--success-soft)"><el-icon><ShoppingCart /></el-icon></div>
+
+        <div class="drawer-price-row">
+          <span class="price num">¥ {{ detail.price }}</span>
+          <el-tag size="small" :type="statusOf(SECONDHAND_STATUS, detail.status).type" effect="light">{{ statusOf(SECONDHAND_STATUS, detail.status).text }}</el-tag>
+          <el-tag size="small" effect="plain" type="info">{{ detail.conditionLevel || '九成新' }}</el-tag>
+        </div>
+        <p class="drawer-desc">{{ detail.description || '暂无描述' }}</p>
+
+        <div class="seller-box" v-if="seller.id">
+          <el-avatar :size="36" :src="imgUrl(seller.avatar)">{{ (seller.nickname || seller.username || '?').charAt(0) }}</el-avatar>
+          <div>
+            <div class="seller-name">{{ seller.nickname || seller.username }} <span class="muted-light">@{{ seller.username }}</span></div>
+            <div class="muted fs-12">{{ seller.department || '未填写院系' }}</div>
+          </div>
+        </div>
+
+        <div class="drawer-actions">
+          <template v-if="isSeller">
+            <el-button v-if="['ON_SALE', 'RESERVED'].includes(detail.status)" type="danger" plain @click="offShelf">下架</el-button>
+            <el-button v-if="detail.status !== 'SOLD'" :icon="EditPen" @click="openEdit">编辑</el-button>
+            <el-button v-if="detail.status === 'RESERVED'" type="primary" @click="sell">确认成交</el-button>
+            <el-button v-if="detail.status === 'RESERVED'" @click="cancelReserve">取消预约</el-button>
+          </template>
+          <template v-else>
+            <el-button v-if="detail.status === 'ON_SALE'" type="primary" @click="reserve">预约购买</el-button>
+            <el-button v-if="detail.status === 'RESERVED' && detail.buyerId === userStore.user.id" @click="cancelReserve">取消预约</el-button>
+          </template>
+          <el-button :type="favorited ? 'warning' : 'default'" plain @click="toggleFav">
+            <el-icon style="margin-right: 4px"><component :is="favorited ? 'StarFilled' : 'Star'" /></el-icon>{{ favorited ? '已收藏' : '收藏' }}
+          </el-button>
+        </div>
+
+        <el-divider />
+        <h4 class="section-title" style="margin-bottom: 10px">留言咨询（{{ comments.length }}）</h4>
+        <div class="comment-form">
+          <el-input v-model="commentText" placeholder="问问卖家成色、交易地点…" maxlength="200" />
+          <el-button type="primary" @click="submitComment">留言</el-button>
+        </div>
+        <div v-if="comments.length" class="comment-list">
+          <div class="comment-item" v-for="c in comments" :key="c.id">
+            <span class="comment-name">{{ c.nickname || c.username }}</span>
+            <span class="comment-text">{{ c.content }}</span>
+          </div>
+        </div>
+        <div v-else class="muted fs-12">还没有留言</div>
+      </div>
+    </el-drawer>
+
+    <!-- 发布/编辑 -->
+    <el-dialog v-model="showForm" :title="editId ? '编辑商品' : '发布闲置'" width="520px">
       <el-form :model="form" label-width="80px">
-        <el-form-item label="标题"><el-input v-model="form.title" /></el-form-item>
+        <el-form-item label="标题" required><el-input v-model="form.title" placeholder="商品标题" /></el-form-item>
         <el-form-item label="价格"><el-input-number v-model="form.price" :min="0" :precision="2" /></el-form-item>
         <el-form-item label="分类">
           <el-select v-model="form.category" style="width: 100%">
             <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
           </el-select>
         </el-form-item>
+        <el-form-item label="成色">
+          <el-select v-model="form.conditionLevel" style="width: 100%">
+            <el-option v-for="c in conditions" :key="c" :label="c" :value="c" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="商品图片"><ImageUpload v-model="form.images" :limit="4" multiple /></el-form-item>
         <el-form-item label="描述"><el-input v-model="form.description" type="textarea" :rows="3" /></el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="showCreate = false">取消</el-button>
-        <el-button type="primary" @click="submitCreate">提交</el-button>
+        <el-button @click="showForm = false">取消</el-button>
+        <el-button type="primary" @click="submitForm">提交</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
-import { getItems, publishItem, reserveItem, sellItem } from '../api/modules'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Search, EditPen } from '@element-plus/icons-vue'
+import { getItems, publishItem, updateItem, reserveItem, cancelReserveItem, sellItem, offShelfItem } from '../api/modules'
+import { getUser } from '../api/user'
+import { toggleFavorite, checkFavorite } from '../api/favorite'
+import { getComments, addComment } from '../api/comment'
+import { useUserStore } from '../stores/user'
+import { SECONDHAND_STATUS, statusOf, imgUrl, parseImages } from '../utils/format'
+import CoverBox from '../components/CoverBox.vue'
+import ImageUpload from '../components/ImageUpload.vue'
 
+const userStore = useUserStore()
 const list = ref([])
+const total = ref(0)
+const page = ref(1)
+const size = ref(12)
 const keyword = ref('')
 const category = ref('')
+const sort = ref('latest')
+const loading = ref(false)
 const categories = ['教材', '电子产品', '生活用品', '其他']
-const showCreate = ref(false)
-const form = ref({})
+const conditions = ['全新', '九五新', '九成新', '八成新']
 
-const statusMap = {
-  ON_SALE: { text: '在售', bg: '#34C77B' },
-  RESERVED: { text: '已预约', bg: '#F5A623' },
-  SOLD: { text: '已售出', bg: '#A0A7C8' },
-  OFF_SHELF: { text: '已下架', bg: '#F56C6C' }
-}
-const statusText = (s) => statusMap[s]?.text || s
-const statusBg = (s) => statusMap[s]?.bg || '#A0A7C8'
+const drawer = ref(false)
+const detail = ref(null)
+const detailImages = ref([])
+const seller = ref({})
+const favorited = ref(false)
+const comments = ref([])
+const commentText = ref('')
+
+const showForm = ref(false)
+const editId = ref(null)
+const form = reactive({ title: '', price: 0, category: '教材', conditionLevel: '九成新', description: '', images: '' })
+
+const sortedList = computed(() => {
+  const arr = [...list.value]
+  if (sort.value === 'priceAsc') arr.sort((a, b) => a.price - b.price)
+  if (sort.value === 'priceDesc') arr.sort((a, b) => b.price - a.price)
+  return arr
+})
+
+const isSeller = computed(() => detail.value && detail.value.sellerId === userStore.user.id)
+const firstImage = (val) => parseImages(val)[0] || ''
 
 const load = async () => {
-  const res = await getItems({ page: 1, size: 12, keyword: keyword.value, category: category.value })
-  list.value = res.data.records
+  loading.value = true
+  try {
+    const res = await getItems({ page: page.value, size: size.value, keyword: keyword.value || undefined, category: category.value || undefined })
+    list.value = res.data.records || []
+    total.value = res.data.total || 0
+  } finally {
+    loading.value = false
+  }
 }
-const reserve = async (id) => {
-  await reserveItem(id)
-  ElMessage.success('已预约，等待卖家确认成交')
+const reload = () => { page.value = 1; load() }
+const setCategory = (c) => { category.value = c; reload() }
+const onPageChange = (p) => { page.value = p; load() }
+
+const openDetail = async (item) => {
+  detail.value = item
+  detailImages.value = parseImages(item.images)
+  drawer.value = true
+  seller.value = {}
+  favorited.value = false
+  comments.value = []
+  commentText.value = ''
+  try {
+    const [u, fav, cm] = await Promise.all([
+      getUser(item.sellerId),
+      checkFavorite('SECONDHAND', item.id),
+      getComments('SECONDHAND', item.id)
+    ])
+    seller.value = u.data || {}
+    favorited.value = fav.data.favorited
+    comments.value = cm.data || []
+  } catch (e) { /* ignore */ }
+}
+
+const refreshDetail = async () => {
+  if (!detail.value) return
+  const res = await getItems({ page: 1, size: 50 })
+  const fresh = (res.data.records || []).find(x => x.id === detail.value.id)
+  if (fresh) { detail.value = fresh; detailImages.value = parseImages(fresh.images) }
   load()
 }
-const sell = async (id) => {
-  await sellItem(id)
+
+const reserve = async () => {
+  await reserveItem(detail.value.id)
+  ElMessage.success('预约成功，等待卖家确认成交（已通知卖家）')
+  refreshDetail()
+}
+const cancelReserve = async () => {
+  await cancelReserveItem(detail.value.id)
+  ElMessage.success('已取消预约，商品重新上架')
+  refreshDetail()
+}
+const sell = async () => {
+  await ElMessageBox.confirm('确认与买家完成交易？确认后商品标记为已售出。', '提示', { type: 'warning' })
+  await sellItem(detail.value.id)
   ElMessage.success('成交成功')
+  refreshDetail()
+}
+const offShelf = async () => {
+  await ElMessageBox.confirm('确定下架该商品吗？', '提示', { type: 'warning' })
+  await offShelfItem(detail.value.id)
+  ElMessage.success('已下架')
+  drawer.value = false
   load()
 }
-const submitCreate = async () => {
-  await publishItem(form.value)
-  ElMessage.success('发布成功')
-  showCreate.value = false
-  load()
+
+const toggleFav = async () => {
+  const res = await toggleFavorite('SECONDHAND', detail.value.id)
+  favorited.value = res.data.favorited
+  ElMessage.success(favorited.value ? '已收藏' : '已取消收藏')
 }
+const submitComment = async () => {
+  if (!commentText.value.trim()) { ElMessage.warning('请输入留言内容'); return }
+  await addComment({ targetType: 'SECONDHAND', targetId: detail.value.id, content: commentText.value })
+  commentText.value = ''
+  const cm = await getComments('SECONDHAND', detail.value.id)
+  comments.value = cm.data || []
+  ElMessage.success('留言成功')
+}
+
+const openCreate = () => {
+  editId.value = null
+  Object.assign(form, { title: '', price: 0, category: '教材', conditionLevel: '九成新', description: '', images: '' })
+  showForm.value = true
+}
+const openEdit = () => {
+  editId.value = detail.value.id
+  Object.assign(form, {
+    title: detail.value.title, price: Number(detail.value.price), category: detail.value.category,
+    conditionLevel: detail.value.conditionLevel || '九成新', description: detail.value.description, images: detail.value.images || ''
+  })
+  showForm.value = true
+}
+const submitForm = async () => {
+  if (!form.title.trim()) { ElMessage.warning('请填写商品标题'); return }
+  if (editId.value) {
+    await updateItem({ id: editId.value, ...form })
+    ElMessage.success('已保存')
+    showForm.value = false
+    refreshDetail()
+  } else {
+    await publishItem({ ...form })
+    ElMessage.success('发布成功')
+    showForm.value = false
+    reload()
+  }
+}
+
 onMounted(load)
 </script>
 
 <style scoped>
-.sh-card {
-  background: #fff;
-  border-radius: 14px;
-  padding: 18px 20px;
-  margin-bottom: 18px;
-  box-shadow: var(--card-shadow);
-  border: 1px solid #EEF1F9;
-}
-.sh-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.sh-cat {
-  background: #F0F4FF;
-  color: #5B7FFF;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px 12px;
-  border-radius: 20px;
-}
-.sh-status {
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 10px;
-  border-radius: 20px;
-}
-.sh-title { font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 8px; }
-.sh-desc { color: var(--text-sub); font-size: 13px; line-height: 1.5; min-height: 40px; margin-bottom: 10px; }
-.sh-price {
-  font-size: 22px;
-  font-weight: 800;
-  color: #F2703E;
-  margin-bottom: 12px;
-}
-.sh-actions { display: flex; gap: 8px; }
+.head-row { display: flex; justify-content: space-between; align-items: center; }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.sh-card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.sh-body { padding: 12px 14px 14px; }
+.sh-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.sh-title { font-size: 14px; font-weight: 600; }
+.sh-desc { font-size: 12px; color: var(--text-sub); line-height: 1.5; min-height: 36px; margin: 6px 0 8px; }
+.sh-foot { display: flex; justify-content: space-between; align-items: baseline; }
+.price { color: var(--danger); font-weight: 700; font-size: 18px; }
+
+.drawer-body { padding: 0 4px; }
+.drawer-img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.drawer-price-row { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.drawer-desc { color: var(--text-main); line-height: 1.7; font-size: 13px; margin: 12px 0; }
+.seller-box { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.seller-name { font-weight: 600; font-size: 13px; }
+.drawer-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.comment-form { display: flex; gap: 8px; margin-bottom: 12px; }
+.comment-list { display: flex; flex-direction: column; gap: 8px; }
+.comment-item { display: flex; gap: 8px; font-size: 13px; }
+.comment-name { color: var(--text-sub); flex-shrink: 0; }
+.comment-text { color: var(--text-main); }
+@media (max-width: 1100px) { .grid { grid-template-columns: repeat(3, 1fr); } }
 </style>

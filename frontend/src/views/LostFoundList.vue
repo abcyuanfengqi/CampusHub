@@ -1,116 +1,230 @@
 <template>
   <div>
-    <h2 class="page-title">失物招领</h2>
-    <div class="toolbar">
-      <el-input v-model="keyword" placeholder="搜索物品" clearable style="width: 220px" @keyup.enter="load" />
-      <el-select v-model="type" placeholder="类型" clearable style="width: 120px">
-        <el-option label="遗失" value="LOST" />
-        <el-option label="拾获" value="FOUND" />
-      </el-select>
-      <el-button type="primary" @click="load">查询</el-button>
-      <el-button type="success" @click="showCreate = true" style="margin-left: auto">＋ 发布信息</el-button>
+    <div class="head-row">
+      <h2 class="page-title" style="margin: 0">失物招领</h2>
+      <el-button type="primary" :icon="Plus" @click="openCreate">发布信息</el-button>
     </div>
 
-    <el-row :gutter="18">
-      <el-col :span="8" v-for="l in list" :key="l.id">
-        <div class="lf-card hover-card" :class="l.type === 'LOST' ? 'lost' : 'found'">
-          <div class="lf-top">
-            <div class="lf-badge">{{ l.type === 'LOST' ? '遗失' : '拾获' }}</div>
-            <div class="lf-status" v-if="l.status !== 'PENDING'">{{ l.status === 'CLAIMED' ? '已认领' : '已结案' }}</div>
-          </div>
-          <div class="lf-title">{{ l.title }}</div>
-          <div class="lf-desc">{{ l.description }}</div>
-          <div class="lf-meta"><span class="info-ic">📍</span>{{ l.location }}</div>
-          <div class="lf-actions">
-            <el-button size="small" type="success" round @click="claim(l.id)" v-if="l.status === 'PENDING'">认领</el-button>
-            <el-button size="small" type="warning" round @click="resolve(l.id)" v-if="l.status === 'PENDING'">结案</el-button>
-            <span class="lf-time" v-if="l.createdAt">发布于 {{ l.createdAt }}</span>
+    <div class="toolbar" style="margin-top: 16px">
+      <el-input v-model="keyword" placeholder="搜索物品" clearable style="width: 220px" @keyup.enter="reload" @clear="reload">
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <div class="filter-pills">
+        <span class="pill" :class="{ active: type === '' }" @click="setType('')">全部</span>
+        <span class="pill" :class="{ active: type === 'LOST' }" @click="setType('LOST')">遗失</span>
+        <span class="pill" :class="{ active: type === 'FOUND' }" @click="setType('FOUND')">拾获</span>
+      </div>
+    </div>
+
+    <div v-if="loading" class="skeleton-grid">
+      <el-skeleton v-for="i in 6" :key="i" animated>
+        <template #template>
+          <div class="card"><el-skeleton-item variant="image" style="height: 120px" /><el-skeleton-item variant="h3" style="margin-top: 10px" /><el-skeleton-item variant="text" /></div>
+        </template>
+      </el-skeleton>
+    </div>
+    <template v-else>
+      <div class="grid" v-if="list.length">
+        <div class="lf-card hover-card" v-for="l in list" :key="l.id" @click="openDetail(l)">
+          <CoverBox :src="firstImage(l.images)" :icon="l.type === 'LOST' ? 'Warning' : 'CircleCheck'" :height="120"
+                    :bg="l.type === 'LOST' ? 'var(--danger-soft)' : 'var(--success-soft)'" />
+          <div class="lf-body">
+            <div class="lf-head">
+              <el-tag size="small" :type="l.type === 'LOST' ? 'danger' : 'success'" effect="light">{{ l.type === 'LOST' ? '遗失' : '拾获' }}</el-tag>
+              <el-tag size="small" :type="statusOf(LOSTFOUND_STATUS, l.status).type" effect="plain">{{ statusOf(LOSTFOUND_STATUS, l.status).text }}</el-tag>
+            </div>
+            <div class="lf-title ellipsis">{{ l.title }}</div>
+            <div class="lf-desc clamp-2">{{ l.description || '暂无描述' }}</div>
+            <div class="lf-meta"><el-icon><Location /></el-icon><span class="ellipsis">{{ l.location || '地点未知' }}</span></div>
+            <div class="lf-meta"><el-icon><Calendar /></el-icon>{{ formatDate(l.lostDate) }}</div>
+            <div class="lf-actions" @click.stop>
+              <el-button size="small" @click="openDetail(l)">查看详情</el-button>
+              <el-button v-if="l.status === 'PENDING' && l.publisherId !== userStore.user.id" size="small" type="success" @click="claim(l)">认领</el-button>
+              <el-button v-if="['PENDING', 'CLAIMED'].includes(l.status) && (l.publisherId === userStore.user.id || userStore.isAdmin)" size="small" type="warning" plain @click="resolve(l)">结案</el-button>
+            </div>
           </div>
         </div>
-      </el-col>
-    </el-row>
-    <el-empty v-if="!list.length" description="暂无失物信息" style="margin-top: 40px" />
+      </div>
+      <el-empty v-else description="暂无失物信息" />
+      <el-pagination v-if="total > size" layout="total, prev, pager, next" :total="total" :page-size="size" :current-page="page" @current-change="onPageChange" />
+    </template>
 
-    <el-dialog v-model="showCreate" title="发布失物招领" width="500px">
-      <el-form :model="form" label-width="80px">
+    <!-- 详情抽屉 -->
+    <el-drawer v-model="drawer" size="520px" :title="detail?.title || '详情'">
+      <div v-if="detail" class="drawer-body">
+        <el-carousel v-if="detailImages.length" height="230px" indicator-position="outside">
+          <el-carousel-item v-for="(img, i) in detailImages" :key="i">
+            <img :src="imgUrl(img)" class="drawer-img" alt="" />
+          </el-carousel-item>
+        </el-carousel>
+        <div v-else class="cover" style="height: 170px" :style="{ background: detail.type === 'LOST' ? 'var(--danger-soft)' : 'var(--success-soft)' }">
+          <el-icon><component :is="detail.type === 'LOST' ? 'Warning' : 'CircleCheck'" /></el-icon>
+        </div>
+
+        <div class="drawer-tags">
+          <el-tag size="small" :type="detail.type === 'LOST' ? 'danger' : 'success'" effect="light">{{ detail.type === 'LOST' ? '遗失' : '拾获' }}</el-tag>
+          <el-tag size="small" :type="statusOf(LOSTFOUND_STATUS, detail.status).type" effect="plain">{{ statusOf(LOSTFOUND_STATUS, detail.status).text }}</el-tag>
+        </div>
+        <p class="drawer-desc">{{ detail.description || '暂无描述' }}</p>
+
+        <div class="info-list">
+          <div class="info-row"><span class="info-label">地点</span>{{ detail.location || '—' }}</div>
+          <div class="info-row"><span class="info-label">日期</span>{{ formatDate(detail.lostDate) }}</div>
+          <div class="info-row"><span class="info-label">联系方式</span>{{ detail.contact || '发布人未填写' }}</div>
+          <div class="info-row" v-if="publisher.id">
+            <span class="info-label">发布人</span>
+            <span>{{ publisher.nickname || publisher.username }} <span class="muted-light">@{{ publisher.username }}</span></span>
+          </div>
+        </div>
+
+        <div class="drawer-actions">
+          <el-button v-if="detail.status === 'PENDING' && detail.publisherId !== userStore.user.id" type="success" @click="claim(detail)">认领</el-button>
+          <el-button v-if="['PENDING', 'CLAIMED'].includes(detail.status) && (detail.publisherId === userStore.user.id || userStore.isAdmin)" type="warning" plain @click="resolve(detail)">结案</el-button>
+          <el-button :type="favorited ? 'warning' : 'default'" plain @click="toggleFav">
+            <el-icon style="margin-right: 4px"><component :is="favorited ? 'StarFilled' : 'Star'" /></el-icon>{{ favorited ? '已收藏' : '收藏' }}
+          </el-button>
+        </div>
+      </div>
+    </el-drawer>
+
+    <!-- 发布信息 -->
+    <el-dialog v-model="showCreate" title="发布失物招领" width="520px">
+      <el-form :model="form" label-width="90px">
         <el-form-item label="类型">
           <el-radio-group v-model="form.type">
-            <el-radio label="LOST">遗失</el-radio>
-            <el-radio label="FOUND">拾获</el-radio>
+            <el-radio value="LOST">我丢了东西（遗失）</el-radio>
+            <el-radio value="FOUND">我捡到东西（拾获）</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="物品"><el-input v-model="form.title" /></el-form-item>
-        <el-form-item label="地点"><el-input v-model="form.location" /></el-form-item>
-        <el-form-item label="描述"><el-input v-model="form.description" type="textarea" :rows="3" /></el-form-item>
+        <el-form-item label="物品名称" required><el-input v-model="form.title" placeholder="如：蓝色校园卡、keys 钥匙串" /></el-form-item>
+        <el-form-item label="地点"><el-input v-model="form.location" placeholder="丢失或拾获地点" /></el-form-item>
+        <el-form-item label="日期"><el-date-picker v-model="form.lostDate" type="date" value-format="YYYY-MM-DD" style="width: 100%" /></el-form-item>
+        <el-form-item label="联系方式"><el-input v-model="form.contact" placeholder="手机号 / 微信号 / QQ" /></el-form-item>
+        <el-form-item label="物品照片"><ImageUpload v-model="form.images" :limit="4" multiple /></el-form-item>
+        <el-form-item label="描述"><el-input v-model="form.description" type="textarea" :rows="3" placeholder="物品特征、认领时如何核验等" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showCreate = false">取消</el-button>
-        <el-button type="primary" @click="submitCreate">提交</el-button>
+        <el-button type="primary" @click="submitCreate">发布</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Search, Location, Calendar } from '@element-plus/icons-vue'
 import { getLostFounds, publishLostFound, claimLostFound, resolveLostFound } from '../api/modules'
+import { getUser } from '../api/user'
+import { toggleFavorite, checkFavorite } from '../api/favorite'
+import { useUserStore } from '../stores/user'
+import { LOSTFOUND_STATUS, statusOf, imgUrl, parseImages, formatDate } from '../utils/format'
+import CoverBox from '../components/CoverBox.vue'
+import ImageUpload from '../components/ImageUpload.vue'
 
+const userStore = useUserStore()
 const list = ref([])
+const total = ref(0)
+const page = ref(1)
+const size = ref(9)
 const keyword = ref('')
 const type = ref('')
+const loading = ref(false)
+
+const drawer = ref(false)
+const detail = ref(null)
+const detailImages = ref([])
+const publisher = ref({})
+const favorited = ref(false)
+
 const showCreate = ref(false)
-const form = ref({ type: 'LOST' })
+const form = reactive({ type: 'LOST', title: '', location: '', lostDate: '', contact: '', description: '', images: '' })
+
+const firstImage = (val) => parseImages(val)[0] || ''
 
 const load = async () => {
-  const res = await getLostFounds({ page: 1, size: 20, keyword: keyword.value, type: type.value })
-  list.value = res.data.records
+  loading.value = true
+  try {
+    const res = await getLostFounds({ page: page.value, size: size.value, keyword: keyword.value || undefined, type: type.value || undefined })
+    list.value = res.data.records || []
+    total.value = res.data.total || 0
+  } finally {
+    loading.value = false
+  }
 }
-const claim = async (id) => {
-  await claimLostFound(id)
-  ElMessage.success('认领成功')
+const reload = () => { page.value = 1; load() }
+const setType = (t) => { type.value = t; reload() }
+const onPageChange = (p) => { page.value = p; load() }
+
+const openDetail = async (l) => {
+  detail.value = l
+  detailImages.value = parseImages(l.images)
+  drawer.value = true
+  publisher.value = {}
+  favorited.value = false
+  try {
+    const [u, fav] = await Promise.all([getUser(l.publisherId), checkFavorite('LOST_FOUND', l.id)])
+    publisher.value = u.data || {}
+    favorited.value = fav.data.favorited
+  } catch (e) { /* ignore */ }
+}
+
+const claim = async (l) => {
+  await ElMessageBox.confirm('确认认领该物品吗？认领后会通知发布者核实。', '提示', { type: 'info' })
+  await claimLostFound(l.id)
+  ElMessage.success('认领成功，已通知发布者')
+  drawer.value = false
   load()
 }
-const resolve = async (id) => {
-  await resolveLostFound(id)
+const resolve = async (l) => {
+  await ElMessageBox.confirm('确认该失物招领已处理完毕并结案？', '提示', { type: 'warning' })
+  await resolveLostFound(l.id)
   ElMessage.success('已结案')
+  drawer.value = false
   load()
+}
+
+const toggleFav = async () => {
+  const res = await toggleFavorite('LOST_FOUND', detail.value.id)
+  favorited.value = res.data.favorited
+  ElMessage.success(favorited.value ? '已收藏' : '已取消收藏')
+}
+
+const openCreate = () => {
+  Object.assign(form, { type: 'LOST', title: '', location: '', lostDate: '', contact: '', description: '', images: '' })
+  showCreate.value = true
 }
 const submitCreate = async () => {
-  await publishLostFound(form.value)
+  if (!form.title.trim()) { ElMessage.warning('请填写物品名称'); return }
+  await publishLostFound({ ...form })
   ElMessage.success('发布成功')
   showCreate.value = false
-  load()
+  reload()
 }
+
 onMounted(load)
 </script>
 
 <style scoped>
-.lf-card {
-  border-radius: 14px;
-  padding: 18px 20px;
-  margin-bottom: 18px;
-  background: #fff;
-  box-shadow: var(--card-shadow);
-  border-left: 5px solid;
-}
-.lf-card.lost { border-left-color: #F56C6C; }
-.lf-card.found { border-left-color: #34C77B; }
-.lf-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.lf-badge {
-  font-size: 12px;
-  font-weight: 700;
-  color: #fff;
-  padding: 3px 12px;
-  border-radius: 20px;
-}
-.lost .lf-badge { background: #F56C6C; }
-.found .lf-badge { background: #34C77B; }
-.lf-status { font-size: 12px; color: #A0A7C8; }
-.lf-title { font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 8px; }
-.lf-desc { color: var(--text-sub); font-size: 13px; line-height: 1.5; min-height: 40px; margin-bottom: 10px; }
-.lf-meta { color: var(--text-sub); font-size: 12px; display: flex; align-items: center; gap: 6px; }
-.info-ic { font-style: normal; }
-.lf-actions { margin-top: 14px; display: flex; align-items: center; gap: 8px; }
-.lf-time { font-size: 11px; color: #B0B7D6; margin-left: auto; }
+.head-row { display: flex; justify-content: space-between; align-items: center; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.lf-card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.lf-body { padding: 14px 16px 16px; }
+.lf-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.lf-title { font-size: 15px; font-weight: 600; }
+.lf-desc { font-size: 13px; color: var(--text-sub); line-height: 1.5; min-height: 38px; margin: 6px 0 8px; }
+.lf-meta { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-sub); margin-top: 4px; }
+.lf-actions { display: flex; gap: 8px; margin-top: 12px; }
+
+.drawer-body { padding: 0 4px; }
+.drawer-img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.drawer-tags { display: flex; gap: 8px; margin-top: 14px; }
+.drawer-desc { color: var(--text-main); line-height: 1.7; font-size: 13px; margin: 12px 0; }
+.info-list { border: 1px solid var(--border); border-radius: 8px; padding: 6px 14px; }
+.info-row { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+.info-row:last-child { border-bottom: none; }
+.info-label { color: var(--text-muted); width: 64px; flex-shrink: 0; }
+.drawer-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+@media (max-width: 1000px) { .grid { grid-template-columns: repeat(2, 1fr); } }
 </style>

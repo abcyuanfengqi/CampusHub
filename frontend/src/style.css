@@ -1,36 +1,51 @@
-/* CampusHub 全局设计系统 */
+/* CampusHub 全局设计系统 —— 现代高校数字门户风
+   配色：浅灰画布 + 纯白卡片 + 1px 细边框 + 学院靛蓝主色（无渐变、无大面积阴影） */
 :root {
-  /* 品牌色 */
-  --brand: #5B7FFF;
-  --brand-light: #8AA6FF;
-  --brand-dark: #3D5AFE;
-  --brand-deep: #303E8F;
-  --brand-grad: linear-gradient(135deg, #5B7FFF 0%, #9D6BFF 100%);
-  --success: #34C77B;
-  --warning: #F5A623;
-  --danger: #F56C6C;
-  --info: #909399;
-  --bg-page: #F4F6FB;
-  --text-main: #2C3357;
-  --text-sub: #7A82A6;
-  --card-shadow: 0 6px 18px rgba(50, 70, 160, 0.08);
-  --card-hover: 0 12px 28px rgba(50, 70, 160, 0.16);
-  --radius: 14px;
+  --brand: #2563eb;
+  --brand-dark: #1d4ed8;
+  --brand-soft: #eff6ff;
+  --brand-border: #bfdbfe;
+  --teal: #0f766e;
+  --teal-soft: #f0fdfa;
+  --success: #16a34a;
+  --success-soft: #f0fdf4;
+  --warning: #d97706;
+  --warning-soft: #fffbeb;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --info: #64748b;
+  --info-soft: #f1f5f9;
+  --bg-page: #f6f7fb;
+  --bg-card: #ffffff;
+  --border: #e8ecf4;
+  --border-strong: #d7deea;
+  --text-main: #0f172a;
+  --text-sub: #64748b;
+  --text-muted: #94a3b8;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-hover: 0 6px 20px rgba(15, 23, 42, 0.08);
 
   /* Element Plus 主题变量覆盖 */
-  --el-color-primary: #5B7FFF;
-  --el-color-primary-light-3: #8AA6FF;
-  --el-color-primary-light-5: #B4C7FF;
-  --el-color-primary-light-7: #D6E1FF;
-  --el-color-primary-light-8: #E6EDFF;
-  --el-color-primary-light-9: #F0F4FF;
-  --el-color-primary-dark-2: #3D5AFE;
+  --el-color-primary: #2563eb;
+  --el-color-primary-light-3: #5b8def;
+  --el-color-primary-light-5: #93b4f5;
+  --el-color-primary-light-7: #c7d9fa;
+  --el-color-primary-light-8: #dbe7fc;
+  --el-color-primary-light-9: #eff6ff;
+  --el-color-primary-dark-2: #1d4ed8;
+  --el-color-success: #16a34a;
+  --el-color-warning: #d97706;
+  --el-color-danger: #dc2626;
   --el-border-radius-base: 8px;
   --el-border-radius-small: 6px;
-  --el-text-color-primary: #2C3357;
-  --el-text-color-regular: #4A5278;
-  --el-border-color-lighter: #E8ECF7;
-  --el-box-shadow-light: 0 6px 18px rgba(50, 70, 160, 0.08);
+  --el-text-color-primary: #0f172a;
+  --el-text-color-regular: #334155;
+  --el-border-color: #d7deea;
+  --el-border-color-lighter: #e8ecf4;
+  --el-fill-color-light: #f6f7fb;
+  --el-box-shadow-light: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 
 * { box-sizing: border-box; }
@@ -39,78 +54,180 @@ html, body, #app {
   margin: 0;
   padding: 0;
   height: 100%;
-  font-family: system-ui, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   background: var(--bg-page);
   color: var(--text-main);
   -webkit-font-smoothing: antialiased;
+  font-size: 14px;
 }
 
-/* 通用页面标题 */
+/* 等宽数字：统计数字、价格、名额比例统一使用 */
+.num, .stat-number, .price, .time-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 页面通用结构 ---------- */
 .page-title {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--text-main);
-  margin: 0 0 18px;
+  margin: 0 0 16px;
   display: flex;
   align-items: center;
   gap: 10px;
+  letter-spacing: 0.2px;
 }
 .page-title::before {
   content: '';
-  width: 5px;
-  height: 20px;
-  border-radius: 3px;
-  background: var(--brand-grad);
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--brand);
   display: inline-block;
 }
 
-/* 通用工具栏 */
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
+  margin: 0;
+}
+
+.muted { color: var(--text-sub); }
+.muted-light { color: var(--text-muted); }
+.fs-12 { font-size: 12px; }
+.fs-13 { font-size: 13px; }
+
+/* 通用工具栏（白底细边框） */
 .toolbar {
   display: flex;
   gap: 10px;
   align-items: center;
-  margin-bottom: 18px;
-  background: #fff;
-  padding: 14px 16px;
-  border-radius: var(--radius);
-  box-shadow: var(--card-shadow);
+  margin-bottom: 16px;
   flex-wrap: wrap;
 }
 
-/* 通用卡片 */
+/* 卡片 */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
 .el-card {
   border-radius: var(--radius);
-  border: none;
-  box-shadow: var(--card-shadow);
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
-}
-.el-card.is-hover-shadow:hover,
-.hover-card:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--card-hover);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
 }
 .el-card__header {
-  border-bottom: 1px solid #EEF1F9;
-  font-weight: 600;
-  color: var(--text-main);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 18px;
+}
+.el-card__body { padding: 18px; }
+
+/* 可点击卡片悬浮效果（克制） */
+.hover-card {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  cursor: pointer;
+}
+.hover-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-hover);
+  transform: translateY(-2px);
 }
 
-/* 按钮统一圆角 */
+/* 按钮：去掉旧的蓝紫渐变！仅对非文字/链接/朴素按钮生效，修复文字按钮"紫底蓝字"不可见 Bug */
 .el-button { border-radius: 8px; font-weight: 500; }
-.el-button--primary {
-  background: linear-gradient(135deg, #5B7FFF, #7A6BFF);
-  border: none;
+.el-button--primary:not(.is-text):not(.is-link):not(.is-plain) {
+  background-color: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
 }
-.el-button--primary:hover {
-  background: linear-gradient(135deg, #6B8CFF, #8A7BFF);
-  opacity: 0.95;
+.el-button--primary:not(.is-text):not(.is-link):not(.is-plain):hover,
+.el-button--primary:not(.is-text):not(.is-link):not(.is-plain):focus {
+  background-color: var(--brand-dark);
+  border-color: var(--brand-dark);
+  color: #fff;
+}
+.el-button.is-text, .el-button.is-link {
+  background: transparent;
 }
 
-/* 输入框 */
-.el-input__wrapper, .el-select__wrapper {
+/* 输入框 / 下拉 */
+.el-input__wrapper, .el-select__wrapper, .el-textarea__inner {
   border-radius: 8px;
 }
 
+/* 标签 */
+.el-tag { border-radius: 6px; font-weight: 500; }
+
 /* 对话框 */
-.el-dialog { border-radius: 16px; }
-.el-dialog__title { font-weight: 700; }
+.el-dialog { border-radius: 14px; }
+.el-dialog__title { font-weight: 600; }
+
+/* 分页 */
+.el-pagination { justify-content: flex-end; margin-top: 16px; }
+
+/* 筛选胶囊 */
+.filter-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-sub);
+  background: #fff;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+.pill:hover { border-color: var(--brand-border); color: var(--brand); }
+.pill.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* 状态小圆点 */
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+/* 封面占位（按分类定制的克制占位视觉：浅色块 + 线性图标） */
+.cover {
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--info-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  position: relative;
+}
+.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover .el-icon { font-size: 34px; opacity: 0.55; }
+
+/* 只读文本省略 */
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 骨架屏留白 */
+.skeleton-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }

@@ -1,172 +1,274 @@
 <template>
   <div>
-    <div class="hero-banner">
+    <!-- 欢迎条 -->
+    <div class="welcome card">
       <div>
-        <div class="hero-title">欢迎使用 CampusHub 校园服务中心</div>
-        <div class="hero-sub">一站式聚合社团 · 竞赛 · 活动 · 二手 · 失物 · 通知，让校园信息不再孤岛</div>
+        <div class="welcome-title">
+          你好，{{ userStore.displayName }}
+          <el-tag size="small" effect="plain" type="primary">{{ userStore.roleText }}</el-tag>
+        </div>
+        <div class="welcome-sub">{{ today }} · 欢迎回到 CampusHub 校园服务中心</div>
       </div>
-      <div class="hero-icons">
-        <span class="hero-chip" v-for="t in ['社团', '竞赛', '活动', '二手', '失物', '通知']" :key="t">{{ t }}</span>
+      <div class="quick-actions">
+        <el-button type="primary" :icon="Plus" @click="router.push('/activity')">发布活动</el-button>
+        <el-button :icon="Plus" @click="router.push('/secondhand')">发布闲置</el-button>
+        <el-button :icon="Plus" @click="router.push('/lostfound')">发布失物</el-button>
+        <el-button :icon="Plus" @click="router.push('/club')">创建社团</el-button>
       </div>
     </div>
 
-    <el-row :gutter="18" style="margin-top: 18px">
-      <el-col :span="6" v-for="card in statCardsView" :key="card.label">
-        <div class="stat-card hover-card" :style="{ background: card.bg }">
-          <div class="stat-icon">{{ card.icon }}</div>
-          <div>
-            <div class="stat-number">{{ card.value }}</div>
-            <div class="stat-label">{{ card.label }}</div>
-          </div>
+    <!-- 4 个清爽统计卡 -->
+    <div class="stat-grid">
+      <div class="stat-card hover-card" v-for="s in statCards" :key="s.label" @click="router.push(s.path)">
+        <div class="stat-icon" :style="{ background: s.bg, color: s.color }">
+          <el-icon :size="20"><component :is="s.icon" /></el-icon>
         </div>
-      </el-col>
-    </el-row>
+        <div>
+          <div class="stat-number">{{ s.value }}</div>
+          <div class="stat-label">{{ s.label }}</div>
+        </div>
+      </div>
+    </div>
 
-    <el-row :gutter="18" style="margin-top: 18px">
-      <el-col :span="14">
-        <el-card shadow="never">
-          <template #header>
-            <span class="card-title">快捷入口</span>
-          </template>
-          <div class="quick-grid">
-            <div class="quick-item hover-card" v-for="q in quicks" :key="q.path" @click="go(q.path)">
-              <span class="quick-icon" :style="{ background: q.bg }">{{ q.icon }}</span>
-              <span class="quick-name">{{ q.name }}</span>
+    <div class="content-grid">
+      <!-- 左栏内容流 -->
+      <div class="col-main">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="section-title">火热报名中</h3>
+            <el-link type="primary" :underline="false" @click="router.push('/activity')">查看全部</el-link>
+          </div>
+          <div v-if="hotActivities.length" class="act-list">
+            <div class="act-item hover-card" v-for="a in hotActivities" :key="a.id" @click="router.push(`/activity/${a.id}`)">
+              <CoverBox :src="a.coverImage" icon="Calendar" :height="64" class="act-cover" />
+              <div class="act-info">
+                <div class="act-title ellipsis">{{ a.title }}</div>
+                <div class="act-meta"><el-icon><Location /></el-icon>{{ a.location || '待定' }}</div>
+                <div class="act-meta"><el-icon><Clock /></el-icon>{{ formatTime(a.startTime) }}</div>
+              </div>
+              <div class="act-right">
+                <el-tag size="small" type="success">报名中</el-tag>
+                <div class="act-quota num">{{ a.currentParticipants }}/{{ a.maxParticipants }} 人</div>
+              </div>
             </div>
           </div>
-        </el-card>
-      </el-col>
-      <el-col :span="10">
-        <el-card shadow="never">
-          <template #header>
-            <span class="card-title">系统状态</span>
-          </template>
-          <div class="sys-item" v-for="s in sysStatus" :key="s.name">
-            <span class="dot" :style="{ background: s.ok ? '#34C77B' : '#F56C6C' }"></span>
-            <span class="sys-name">{{ s.name }}</span>
-            <span class="sys-addr">{{ s.addr }}</span>
-            <span class="sys-state">{{ s.ok ? '正常' : '异常' }}</span>
+          <el-empty v-else description="暂无报名中的活动" :image-size="60" />
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="section-title">推荐社团</h3>
+            <el-link type="primary" :underline="false" @click="router.push('/club')">查看全部</el-link>
           </div>
-        </el-card>
-      </el-col>
-    </el-row>
+          <div v-if="recommendClubs.length" class="club-row">
+            <div class="club-mini hover-card" v-for="c in recommendClubs" :key="c.id" @click="router.push(`/club/${c.id}`)">
+              <div class="club-logo">
+                <img v-if="c.logo" :src="imgUrl(c.logo)" alt="" />
+                <span v-else>{{ (c.name || '社').charAt(0) }}</span>
+              </div>
+              <div class="club-mini-name ellipsis">{{ c.name }}</div>
+              <div class="club-mini-meta">{{ c.category }} · {{ c.memberCount }} 人</div>
+            </div>
+          </div>
+          <el-empty v-else description="暂无社团" :image-size="60" />
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="section-title">最新二手好物</h3>
+            <el-link type="primary" :underline="false" @click="router.push('/secondhand')">查看全部</el-link>
+          </div>
+          <div v-if="latestItems.length" class="goods-grid">
+            <div class="goods-item hover-card" v-for="it in latestItems" :key="it.id" @click="router.push('/secondhand')">
+              <CoverBox :src="firstImage(it.images)" icon="ShoppingCart" :height="96" bg="var(--success-soft)" />
+              <div class="goods-title ellipsis">{{ it.title }}</div>
+              <div class="goods-price num">¥ {{ it.price }}</div>
+            </div>
+          </div>
+          <el-empty v-else description="暂无闲置商品" :image-size="60" />
+        </div>
+      </div>
+
+      <!-- 右栏 -->
+      <div class="col-side">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="section-title">最新校园公告</h3>
+            <el-link type="primary" :underline="false" @click="router.push('/notify')">更多</el-link>
+          </div>
+          <div v-if="announcements.length" class="ann-list">
+            <div class="ann-item" v-for="a in announcements" :key="a.id">
+              <div class="ann-title ellipsis">{{ a.title }}</div>
+              <div class="ann-time">{{ formatTime(a.createTime) }}</div>
+            </div>
+          </div>
+          <el-empty v-else description="暂无公告" :image-size="50" />
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="section-title">我的近期报名</h3>
+            <el-link type="primary" :underline="false" @click="router.push('/profile')">全部</el-link>
+          </div>
+          <div v-if="myRegs.length" class="todo-list">
+            <div class="todo-item" v-for="r in myRegs" :key="r.id" @click="router.push(`/activity/${r.activityId}`)">
+              <span class="dot" :style="{ background: regDot(r.status) }"></span>
+              <span class="todo-text ellipsis">活动 #{{ r.activityId }} · {{ r.status === 'CHECKED_IN' ? '已签到' : r.status === 'CANCELLED' ? '已取消' : '已报名' }}</span>
+              <span class="todo-time">{{ formatTime(r.registerTime).slice(5, 16) }}</span>
+            </div>
+          </div>
+          <el-empty v-else description="暂无报名记录" :image-size="50" />
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="section-title">紧急失物招领</h3>
+            <el-link type="primary" :underline="false" @click="router.push('/lostfound')">更多</el-link>
+          </div>
+          <div v-if="urgentLost.length" class="lost-list">
+            <div class="lost-item" v-for="l in urgentLost" :key="l.id" @click="router.push('/lostfound')">
+              <el-tag size="small" :type="l.type === 'LOST' ? 'danger' : 'success'" effect="light">{{ l.type === 'LOST' ? '遗失' : '拾获' }}</el-tag>
+              <span class="ellipsis">{{ l.title }}</span>
+              <span class="muted-light fs-12">{{ l.location }}</span>
+            </div>
+          </div>
+          <el-empty v-else description="暂无失物信息" :image-size="50" />
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { Plus, Location, Clock } from '@element-plus/icons-vue'
+import { useUserStore } from '../stores/user'
+import { useNotifyStore } from '../stores/notify'
 import { getClubs } from '../api/club'
-import { getActivities } from '../api/activity'
-import { getItems, getLostFounds } from '../api/modules'
+import { getActivities, myRegistrations } from '../api/activity'
+import { getItems, getLostFounds, getAnnouncements } from '../api/modules'
+import { imgUrl, parseImages, formatTime } from '../utils/format'
+import CoverBox from '../components/CoverBox.vue'
 
 const router = useRouter()
-const stats = ref({ club: 0, activity: 0, secondhand: 0, lostfound: 0 })
-const go = (p) => router.push(p)
+const userStore = useUserStore()
+const notifyStore = useNotifyStore()
 
-const statCards = [
-  { label: '社团数量', icon: '🏛', bg: 'linear-gradient(135deg,#5B7FFF,#7A6BFF)', key: 'club' },
-  { label: '活动总数', icon: '🎯', bg: 'linear-gradient(135deg,#34C77B,#2BB3A3)', key: 'activity' },
-  { label: '二手商品', icon: '🛒', bg: 'linear-gradient(135deg,#F5A623,#F2703E)', key: 'secondhand' },
-  { label: '失物招领', icon: '🔍', bg: 'linear-gradient(135deg,#F56C6C,#E0409E)', key: 'lostfound' }
-]
-const quicks = [
-  { name: '社团管理', path: '/club', icon: '🏛', bg: '#5B7FFF' },
-  { name: '竞赛组队', path: '/competition', icon: '🏆', bg: '#34C77B' },
-  { name: '活动管理', path: '/activity', icon: '🎯', bg: '#F5A623' },
-  { name: '二手闲置', path: '/secondhand', icon: '🛒', bg: '#F56C6C' },
-  { name: '失物招领', path: '/lostfound', icon: '🔍', bg: '#9D6BFF' },
-  { name: '消息中心', path: '/notify', icon: '🔔', bg: '#2BB3A3' }
-]
-const sysStatus = [
-  { name: '后端服务', addr: 'localhost:8080/api', ok: true },
-  { name: '前端服务', addr: 'localhost:5173', ok: true },
-  { name: '接口文档', addr: '/api/swagger-ui/index.html', ok: true },
-  { name: '数据库 MySQL', addr: 'localhost:3306/campus_hub', ok: true }
-]
+const stats = ref({ club: 0, activity: 0, secondhand: 0, lostfound: 0 })
+const hotActivities = ref([])
+const recommendClubs = ref([])
+const latestItems = ref([])
+const announcements = ref([])
+const myRegs = ref([])
+const urgentLost = ref([])
+
+const today = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
+
+const statCards = computed(() => [
+  { label: '社团数量', value: stats.value.club, icon: 'OfficeBuilding', path: '/club', bg: 'var(--brand-soft)', color: 'var(--brand)' },
+  { label: '活动总数', value: stats.value.activity, icon: 'Calendar', path: '/activity', bg: 'var(--teal-soft)', color: 'var(--teal)' },
+  { label: '二手商品', value: stats.value.secondhand, icon: 'ShoppingCart', path: '/secondhand', bg: 'var(--success-soft)', color: 'var(--success)' },
+  { label: '失物招领', value: stats.value.lostfound, icon: 'Search', path: '/lostfound', bg: 'var(--warning-soft)', color: 'var(--warning)' }
+])
+
+const firstImage = (val) => parseImages(val)[0] || ''
+const regDot = (s) => ({ CHECKED_IN: 'var(--success)', CANCELLED: 'var(--text-muted)' }[s] || 'var(--brand)')
 
 onMounted(async () => {
+  notifyStore.fetchUnread()
   try {
-    const [c, a, s, l] = await Promise.all([
+    const [c, a, s, l, hot, clubs, items, ann, regs, lost] = await Promise.all([
       getClubs({ page: 1, size: 1 }),
       getActivities({ page: 1, size: 1 }),
       getItems({ page: 1, size: 1 }),
-      getLostFounds({ page: 1, size: 1 })
+      getLostFounds({ page: 1, size: 1 }),
+      getActivities({ page: 1, size: 3, status: 'REGISTERING' }),
+      getClubs({ page: 1, size: 3 }),
+      getItems({ page: 1, size: 4 }),
+      getAnnouncements(4),
+      myRegistrations(),
+      getLostFounds({ page: 1, size: 3, type: 'LOST' })
     ])
-    stats.value = { club: c.data.total, activity: a.data.total, secondhand: s.data.total, lostfound: l.data.total }
+    stats.value = {
+      club: c.data.total || 0,
+      activity: a.data.total || 0,
+      secondhand: s.data.total || 0,
+      lostfound: l.data.total || 0
+    }
+    hotActivities.value = hot.data.records || []
+    recommendClubs.value = (clubs.data.records || []).filter(x => x.status === 'APPROVED').slice(0, 3)
+    latestItems.value = items.data.records || []
+    announcements.value = ann.data || []
+    myRegs.value = (regs.data || []).slice(0, 4)
+    urgentLost.value = lost.data.records || []
   } catch (e) {
-    // 统计失败保持默认值
+    // 首页局部数据失败不阻塞页面
   }
 })
-const statCardsView = computed(() => statCards.map(c => ({ ...c, value: stats.value[c.key] })))
 </script>
 
 <style scoped>
-.hero-banner {
-  background: linear-gradient(120deg, #303E8F 0%, #5B7FFF 55%, #9D6BFF 100%);
-  border-radius: 16px;
-  padding: 26px 30px;
-  color: #fff;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  box-shadow: 0 10px 26px rgba(60, 80, 220, 0.28);
+.welcome {
+  display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+  margin-bottom: 16px;
 }
-.hero-title { font-size: 24px; font-weight: 800; }
-.hero-sub { margin-top: 8px; font-size: 14px; opacity: 0.85; }
-.hero-chip {
-  background: rgba(255, 255, 255, 0.16);
-  padding: 5px 13px;
-  border-radius: 20px;
-  font-size: 13px;
-  margin-left: 8px;
-  backdrop-filter: blur(4px);
-}
+.welcome-title { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.welcome-sub { color: var(--text-sub); font-size: 13px; margin-top: 6px; }
+.quick-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
 .stat-card {
-  border-radius: 14px;
-  padding: 20px 22px;
-  color: #fff;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  box-shadow: 0 8px 20px rgba(50, 70, 160, 0.18);
+  background: #fff; border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 18px 20px; display: flex; align-items: center; gap: 14px;
 }
-.stat-icon { font-size: 34px; }
-.stat-number { font-size: 32px; font-weight: 800; line-height: 1.1; }
-.stat-label { font-size: 13px; opacity: 0.92; margin-top: 4px; }
-.card-title { font-weight: 700; color: var(--text-main); }
-.quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.quick-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px;
-  border-radius: 12px;
-  background: #F7F9FF;
-  cursor: pointer;
-  border: 1px solid #EEF1F9;
+.stat-icon { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.stat-number { font-size: 26px; font-weight: 700; line-height: 1.1; color: var(--text-main); }
+.stat-label { font-size: 12px; color: var(--text-sub); margin-top: 4px; }
+
+.content-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.col-main, .col-side { display: flex; flex-direction: column; gap: 16px; }
+
+.act-list { display: flex; flex-direction: column; gap: 10px; }
+.act-item { display: flex; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: 10px; }
+.act-cover { width: 96px; flex-shrink: 0; }
+.act-info { flex: 1; min-width: 0; }
+.act-title { font-weight: 600; color: var(--text-main); }
+.act-meta { display: flex; align-items: center; gap: 4px; color: var(--text-sub); font-size: 12px; margin-top: 4px; }
+.act-right { text-align: right; flex-shrink: 0; }
+.act-quota { font-size: 12px; color: var(--text-sub); margin-top: 6px; }
+
+.club-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.club-mini { border: 1px solid var(--border); border-radius: 10px; padding: 14px 12px; text-align: center; }
+.club-logo {
+  width: 44px; height: 44px; border-radius: 10px; margin: 0 auto 8px; overflow: hidden;
+  background: var(--brand-soft); color: var(--brand); font-weight: 700; font-size: 18px;
+  display: flex; align-items: center; justify-content: center;
 }
-.quick-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  color: #fff;
-  font-size: 19px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.club-logo img { width: 100%; height: 100%; object-fit: cover; }
+.club-mini-name { font-weight: 600; font-size: 13px; }
+.club-mini-meta { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+.goods-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.goods-item { border: 1px solid var(--border); border-radius: 10px; padding: 8px; }
+.goods-title { font-size: 13px; margin-top: 8px; }
+.goods-price { color: var(--danger); font-weight: 700; font-size: 15px; margin-top: 4px; }
+
+.ann-list, .todo-list, .lost-list { display: flex; flex-direction: column; }
+.ann-item { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.ann-item:last-child { border-bottom: none; }
+.ann-title { font-size: 13px; font-weight: 500; }
+.ann-time { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.todo-item { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px dashed var(--border); cursor: pointer; font-size: 13px; }
+.todo-item:last-child { border-bottom: none; }
+.todo-text { flex: 1; min-width: 0; }
+.todo-time { font-size: 12px; color: var(--text-muted); }
+.lost-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--border); cursor: pointer; font-size: 13px; }
+.lost-item:last-child { border-bottom: none; }
+.lost-item .ellipsis { flex: 1; min-width: 0; }
+
+@media (max-width: 1100px) {
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .content-grid { grid-template-columns: 1fr; }
 }
-.quick-name { font-weight: 600; font-size: 14px; color: var(--text-main); }
-.sys-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 4px;
-  border-bottom: 1px dashed #EEF1F9;
-}
-.sys-item:last-child { border-bottom: none; }
-.dot { width: 9px; height: 9px; border-radius: 50%; }
-.sys-name { font-size: 13px; color: var(--text-sub); width: 86px; }
-.sys-addr { flex: 1; font-size: 12px; color: #A0A7C8; font-family: Consolas, monospace; }
-.sys-state { font-size: 12px; font-weight: 600; color: #34C77B; }
 </style>

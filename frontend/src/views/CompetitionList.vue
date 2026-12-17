@@ -1,66 +1,63 @@
 <template>
   <div>
-    <h2 class="page-title">竞赛组队</h2>
-    <div class="toolbar">
-      <el-input v-model="keyword" placeholder="搜索竞赛" clearable style="width: 220px" @keyup.enter="load" />
-      <el-select v-model="level" placeholder="级别" clearable style="width: 140px">
-        <el-option v-for="l in levels" :key="l" :label="levelText(l)" :value="l" />
-      </el-select>
-      <el-button type="primary" @click="load">查询</el-button>
-      <el-button type="success" @click="showCreate = true" style="margin-left: auto">＋ 发布竞赛</el-button>
+    <div class="head-row">
+      <h2 class="page-title" style="margin: 0">竞赛组队</h2>
+      <el-button v-if="canCreate" type="primary" :icon="Plus" @click="openCreate">发布竞赛</el-button>
     </div>
 
-    <el-row :gutter="18">
-      <el-col :span="8" v-for="c in list" :key="c.id">
-        <div class="comp-card hover-card">
+    <div class="toolbar" style="margin-top: 16px">
+      <el-input v-model="keyword" placeholder="搜索竞赛名称" clearable style="width: 220px" @keyup.enter="reload" @clear="reload">
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <div class="filter-pills">
+        <span class="pill" :class="{ active: level === '' }" @click="setLevel('')">全部</span>
+        <span class="pill" v-for="(text, key) in LEVEL_TEXT" :key="key" :class="{ active: level === key }" @click="setLevel(key)">{{ text }}</span>
+      </div>
+    </div>
+
+    <div v-if="loading" class="skeleton-grid">
+      <el-skeleton v-for="i in 6" :key="i" animated>
+        <template #template>
+          <div class="card"><el-skeleton-item variant="h3" /><el-skeleton-item variant="text" style="margin-top: 8px" /><el-skeleton-item variant="text" /></div>
+        </template>
+      </el-skeleton>
+    </div>
+    <template v-else>
+      <div class="grid" v-if="list.length">
+        <div class="comp-card hover-card" v-for="c in list" :key="c.id" @click="router.push(`/competition/${c.id}`)">
           <div class="comp-head">
-            <span class="comp-level" :style="{ background: levelBg(c.level) }">{{ levelText(c.level) }}</span>
-            <span class="comp-status">{{ c.status }}</span>
+            <el-tag size="small" :type="levelType(c.level)" effect="light">{{ levelText(c.level) }}</el-tag>
+            <el-tag size="small" :type="statusOf(COMPETITION_STATUS, c.status).type" effect="plain">{{ statusOf(COMPETITION_STATUS, c.status).text }}</el-tag>
           </div>
-          <div class="comp-name">{{ c.name }}</div>
-          <div class="comp-desc">{{ c.description }}</div>
+          <div class="comp-name ellipsis">{{ c.name }}</div>
+          <div class="comp-desc clamp-2">{{ c.description || '暂无竞赛介绍' }}</div>
           <div class="comp-meta">
-            <div class="meta-line"><span class="info-ic">🏫</span>{{ c.organizer }}</div>
-            <div class="meta-line"><span class="info-ic">⏰</span>报名截止 {{ c.registerDeadline }}</div>
+            <span><el-icon><School /></el-icon>{{ c.organizer || '主办方待定' }}</span>
+            <span><el-icon><Clock /></el-icon>报名截止 {{ formatDate(c.registerDeadline) }}</span>
           </div>
-          <div class="comp-actions">
-            <el-button size="small" type="primary" round @click="showTeams(c)">队伍 / 加入</el-button>
+          <div class="comp-actions" @click.stop>
+            <el-button size="small" type="primary" plain @click="router.push(`/competition/${c.id}`)">查看详情与队伍</el-button>
           </div>
         </div>
-      </el-col>
-    </el-row>
-    <el-empty v-if="!list.length" description="暂无竞赛" style="margin-top: 40px" />
-
-    <el-dialog v-model="showTeamsDlg" :title="current?.name + ' - 队伍'" width="620px">
-      <el-table :data="teams" border size="small" style="border-radius: 10px">
-        <el-table-column prop="name" label="队伍" />
-        <el-table-column prop="memberCount" label="人数" width="80" />
-        <el-table-column label="操作" width="150">
-          <template #default="{ row }">
-            <el-button size="small" type="success" round @click="join(row.id)" :disabled="row.status === 'FULL'">
-              {{ row.status === 'FULL' ? '已满' : '加入' }}
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div style="margin-top: 14px; display: flex; gap: 10px">
-        <el-input v-model="teamName" placeholder="新队伍名称" style="width: 220px" />
-        <el-button type="primary" @click="handleCreateTeam">创建队伍</el-button>
       </div>
-    </el-dialog>
+      <el-empty v-else description="暂无竞赛" />
+      <el-pagination v-if="total > size" layout="total, prev, pager, next" :total="total" :page-size="size" :current-page="page" @current-change="onPageChange" />
+    </template>
 
+    <!-- 发布竞赛（管理员/社长） -->
     <el-dialog v-model="showCreate" title="发布竞赛" width="560px">
       <el-form :model="form" label-width="90px">
-        <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
-        <el-form-item label="主办方"><el-input v-model="form.organizer" /></el-form-item>
+        <el-form-item label="名称" required><el-input v-model="form.name" placeholder="竞赛名称" /></el-form-item>
+        <el-form-item label="主办方"><el-input v-model="form.organizer" placeholder="主办单位" /></el-form-item>
         <el-form-item label="级别">
           <el-select v-model="form.level" style="width: 100%">
-            <el-option v-for="l in levels" :key="l" :label="levelText(l)" :value="l" />
+            <el-option v-for="(text, key) in LEVEL_TEXT" :key="key" :label="text" :value="key" />
           </el-select>
         </el-form-item>
-        <el-form-item label="报名截止"><el-date-picker v-model="form.registerDeadline" type="date" value-format="YYYY-MM-DD" /></el-form-item>
-        <el-form-item label="开始日期"><el-date-picker v-model="form.startDate" type="date" value-format="YYYY-MM-DD" /></el-form-item>
-        <el-form-item label="结束日期"><el-date-picker v-model="form.endDate" type="date" value-format="YYYY-MM-DD" /></el-form-item>
+        <el-form-item label="报名截止"><el-date-picker v-model="form.registerDeadline" type="date" value-format="YYYY-MM-DD" style="width: 100%" /></el-form-item>
+        <el-form-item label="开始日期"><el-date-picker v-model="form.startDate" type="date" value-format="YYYY-MM-DD" style="width: 100%" /></el-form-item>
+        <el-form-item label="结束日期"><el-date-picker v-model="form.endDate" type="date" value-format="YYYY-MM-DD" style="width: 100%" /></el-form-item>
+        <el-form-item label="介绍"><el-input v-model="form.description" type="textarea" :rows="3" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showCreate = false">取消</el-button>
@@ -71,76 +68,69 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { getCompetitions, getTeams, createTeam, joinTeam } from '../api/competition'
+import { Plus, Search, School, Clock } from '@element-plus/icons-vue'
+import { getCompetitions, createCompetition } from '../api/competition'
+import { useUserStore } from '../stores/user'
+import { COMPETITION_STATUS, LEVEL_TEXT, statusOf, formatDate } from '../utils/format'
+
+const router = useRouter()
+const userStore = useUserStore()
 
 const list = ref([])
+const total = ref(0)
+const page = ref(1)
+const size = ref(9)
 const keyword = ref('')
 const level = ref('')
-const levels = ['SCHOOL', 'PROVINCE', 'NATIONAL']
+const loading = ref(false)
 const showCreate = ref(false)
-const form = ref({})
-const showTeamsDlg = ref(false)
-const current = ref(null)
-const teams = ref([])
-const teamName = ref('')
+const form = reactive({ name: '', organizer: '', level: 'SCHOOL', registerDeadline: '', startDate: '', endDate: '', description: '' })
 
-const levelText = (l) => ({ SCHOOL: '校级', PROVINCE: '省级', NATIONAL: '国家级' }[l] || l)
-const levelBg = (l) => ({ SCHOOL: '#34C77B', PROVINCE: '#F5A623', NATIONAL: '#F56C6C' }[l] || '#A0A7C8')
+const canCreate = computed(() => userStore.isAdmin || userStore.isLeader)
+const levelText = (l) => LEVEL_TEXT[l] || l
+const levelType = (l) => ({ SCHOOL: 'success', PROVINCE: 'warning', NATIONAL: 'danger' }[l] || 'info')
 
 const load = async () => {
-  const res = await getCompetitions({ page: 1, size: 12, keyword: keyword.value, level: level.value })
-  list.value = res.data.records
+  loading.value = true
+  try {
+    const res = await getCompetitions({ page: page.value, size: size.value, keyword: keyword.value || undefined, level: level.value || undefined })
+    list.value = res.data.records || []
+    total.value = res.data.total || 0
+  } finally {
+    loading.value = false
+  }
 }
-const showTeams = async (c) => {
-  current.value = c
-  const res = await getTeams(c.id)
-  teams.value = res.data
-  showTeamsDlg.value = true
-}
-const join = async (teamId) => {
-  await joinTeam(teamId)
-  ElMessage.success('加入成功')
-  showTeams(current.value)
-}
-const handleCreateTeam = async () => {
-  await createTeam(current.value.id, { name: teamName.value, maxMembers: 5 })
-  ElMessage.success('队伍创建成功')
-  teamName.value = ''
-  showTeams(current.value)
+const reload = () => { page.value = 1; load() }
+const setLevel = (l) => { level.value = l; reload() }
+const onPageChange = (p) => { page.value = p; load() }
+
+const openCreate = () => {
+  Object.assign(form, { name: '', organizer: '', level: 'SCHOOL', registerDeadline: '', startDate: '', endDate: '', description: '' })
+  showCreate.value = true
 }
 const submitCreate = async () => {
-  await createCompetition(form.value)
+  if (!form.name.trim()) { ElMessage.warning('请填写竞赛名称'); return }
+  await createCompetition({ ...form })
   ElMessage.success('发布成功')
   showCreate.value = false
-  load()
+  reload()
 }
+
 onMounted(load)
 </script>
 
 <style scoped>
-.comp-card {
-  background: #fff;
-  border-radius: 14px;
-  padding: 18px 20px;
-  margin-bottom: 18px;
-  box-shadow: var(--card-shadow);
-  border: 1px solid #EEF1F9;
-}
+.head-row { display: flex; justify-content: space-between; align-items: center; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.comp-card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; }
 .comp-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.comp-level {
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 3px 12px;
-  border-radius: 20px;
-}
-.comp-status { font-size: 12px; color: #A0A7C8; }
-.comp-name { font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 8px; }
-.comp-desc { color: var(--text-sub); font-size: 13px; line-height: 1.5; min-height: 40px; margin-bottom: 10px; }
-.comp-meta { color: var(--text-sub); font-size: 12px; margin-bottom: 14px; }
-.meta-line { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.info-ic { font-style: normal; }
-.comp-actions { display: flex; gap: 8px; }
+.comp-name { font-size: 16px; font-weight: 600; color: var(--text-main); }
+.comp-desc { font-size: 13px; color: var(--text-sub); line-height: 1.6; min-height: 42px; margin: 8px 0 12px; }
+.comp-meta { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-sub); margin-bottom: 14px; }
+.comp-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.comp-actions { margin-top: auto; }
+@media (max-width: 1000px) { .grid { grid-template-columns: repeat(2, 1fr); } }
 </style>
