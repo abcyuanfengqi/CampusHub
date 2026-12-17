@@ -19,11 +19,11 @@
 3. **数据库设计**（2026-09-21）：AI 生成 19 张表建表 SQL 与 ER 图（PIL 绘制）。
 4. **架构文档**（2026-10-27）：AI 按任务书附录 B 模板生成 8 条 ADR 与五视图 12 份文档、11 张图。
 5. **编码实现**（2026-10-28）：AI 生成后端 9 模块与前端全部页面，使用自研 3 个 Skill（campus-project-scaffold / module-generator / arch-doc-sync）加速开发，使用日志见 docs/skills/usage-log.md（6 次）。
-6. **测试与修复**（2026-10-28）：AI 编写 17 个单元测试，定位并修复 LambdaUpdateWrapper 缓存、Jackson 时间格式、前端看板字段不匹配等 5 个问题。
+6. **测试与修复**（2026-10-28 起持续迭代）：AI 编写 46 个单元测试，定位并修复 LambdaUpdateWrapper 缓存、Jackson 时间格式、前端看板字段不匹配、消息消费类型转换、事务回滚名额补偿等问题。
 
 ## 三、AI 生成内容的核验方式
 
-- 后端：`mvn compile` + `mvn test`（17 用例全通过）验证
+- 后端：`mvn compile` + `mvn test`（46 用例全通过）验证
 - 前端：`npm run build` 验证 + 浏览器实际访问截图
 - 数据：通过 API 注入演示数据并查库验证中文存储正确性
 - 架构文档：与代码实现逐项对照（追溯矩阵 15 条）
