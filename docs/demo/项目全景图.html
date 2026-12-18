@@ -1,66 +1,66 @@
-<html style="margin:0;padding:0;">
-<title>CampusHub校园服务中心-项目全景架构图</title>
-<div style="width:100%;box-sizing:border-box;font-family:'PingFang SC','Microsoft YaHei',sans-serif;background:#F4F6FB;padding:18px;color:#2C3357;">
-
-  <!-- 标题 -->
-  <div style="background:linear-gradient(120deg,#303E8F,#5B7FFF 55%,#9D6BFF);border-radius:14px;padding:20px 26px;color:#fff;margin-bottom:16px;">
-    <div style="font-size:22px;font-weight:800;">CampusHub 校园服务中心 · 项目全景</div>
-    <div style="font-size:14px;opacity:.88;margin-top:6px;">软件体系架构课程大作业 · 五视图架构设计 · Spring Boot 3 + Vue 3 + MySQL + Redis + RabbitMQ</div>
-  </div>
-
-  <!-- 分层架构 -->
-  <div style="background:#fff;border-radius:14px;padding:16px 20px;margin-bottom:16px;box-shadow:0 6px 18px rgba(50,70,160,.08);">
-    <div style="font-size:15px;font-weight:700;margin-bottom:12px;">① 系统分层架构（数据流自顶向下）</div>
-    <div style="display:flex;flex-direction:column;gap:6px;">
-      <div style="background:#E6EDFF;border:2px solid #5B7FFF;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;">展示层 · Vue 3 + Element Plus + Vite（11个页面，5173端口，/api代理）</div>
-      <div style="text-align:center;color:#5B7FFF;font-size:16px;line-height:1;">▼</div>
-      <div style="background:#F0F4FF;border:2px solid #8AA6FF;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;">接口/业务层 · Spring Boot 3.2 + MyBatis-Plus（8080端口，JWT拦截器 + @RequireRole切面 + 11 个 ServiceImpl）</div>
-      <div style="text-align:center;color:#5B7FFF;font-size:16px;line-height:1;">▼</div>
-      <div style="background:#F7F4FF;border:2px solid #9D6BFF;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;">数据/基础设施层 · MySQL 8（19表）｜ Redis 7（报名原子计数）｜ RabbitMQ（异步通知+死信队列）</div>
-    </div>
-  </div>
-
-  <!-- 12模块 -->
-  <div style="background:#fff;border-radius:14px;padding:16px 20px;margin-bottom:16px;box-shadow:0 6px 18px rgba(50,70,160,.08);">
-    <div style="font-size:15px;font-weight:700;margin-bottom:12px;">② 12 个一级模块 × 3 类角色（ADMIN / 社团负责人 / 学生）</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;">
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">👤 用户权限<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">登录注册/JWT/RBAC</span></div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🏛 社团管理<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">申请→审批→成员</span></div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🏆 竞赛组队<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">建队/入队/满员</span></div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🎯 活动组织<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">报名/签到/防超卖</span></div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🛒 二手闲置<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">发布/预约/成交</span></div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🔍 失物招领<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">遗失/拾获/认领</span></div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">🔔 消息通知<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">MQ异步站内信</span></div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">📁 文件管理<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">上传/元数据</span></div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;">📊 数据看板<br><span style="font-weight:400;color:#7A82A6;font-size:12px;">日报统计/趋势图</span></div>
-    </div>
-  </div>
-
-  <!-- 核心设计 -->
-  <div style="background:#fff;border-radius:14px;padding:16px 20px;margin-bottom:16px;box-shadow:0 6px 18px rgba(50,70,160,.08);">
-    <div style="font-size:15px;font-weight:700;margin-bottom:12px;">③ 核心设计亮点</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;">
-      <div style="border:1px solid #E8ECF7;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;"><b style="color:#5B7FFF;">5个状态机</b><br>社团 PENDING→APPROVED/REJECTED；活动 DRAFT→…→FINISHED/CANCELLED；二手 ON_SALE→RESERVED→SOLD；失物/竞赛流转</div>
-      <div style="border:1px solid #E8ECF7;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;"><b style="color:#34C77B;">Redis并发防超卖</b><br>活动报名 INCR 原子扣减 + DB唯一键兜底，一人一报不超名额</div>
-      <div style="border:1px solid #E8ECF7;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;"><b style="color:#F5A623;">RabbitMQ异步解耦</b><br>直连交换机+3队列+DLX死信，报名/审批/成交事件异步写通知，主流程不阻塞</div>
-      <div style="border:1px solid #E8ECF7;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;"><b style="color:#F56C6C;">JWT + RBAC</b><br>拦截器统一鉴权 + @RequireRole切面按角色控制接口，密码MD5存储</div>
-      <div style="border:1px solid #E8ECF7;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;"><b style="color:#9D6BFF;">定时任务</b><br>每分钟推进活动状态；每日00:05生成 stat_daily 统计行（uk_date幂等）</div>
-    </div>
-  </div>
-
-  <!-- 工程与进度 -->
-  <div style="background:#fff;border-radius:14px;padding:16px 20px;box-shadow:0 6px 18px rgba(50,70,160,.08);">
-    <div style="font-size:15px;font-weight:700;margin-bottom:12px;">④ 工程交付与进度（截至 2026-12-18）</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;font-size:13px;">
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">📐 五视图文档 12份 + 11图<br>8条 ADR 架构决策</div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">💻 代码 9417 行（后端 Java 4992 + 前端 4425，不含空行注释）<br>12 模块 / 75 路径 90 操作</div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">🧪 单元测试 17用例全通过<br>JWT/社团/活动/失物</div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">🤖 AI-Skill包 3个<br>使用日志6次</div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">📦 Git 13次提交已推送<br>GitHub仓库同步</div>
-      <div style="background:#F0F4FF;border-radius:8px;padding:8px 10px;">🖼 12张演示截图 + 答辩PPT(15页)<br>演示数据已注入</div>
-    </div>
-    <div style="margin-top:12px;font-size:13px;color:#7A82A6;">⏳ 待办：①演示视频录制（5-8分钟，脚本见提交清单）②联系老师确认检查点补交</div>
-  </div>
-
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CampusHub 项目全景图</title>
+<style>
+*{box-sizing:border-box} body{margin:0;font-family:"Microsoft YaHei",Arial,sans-serif;background:#f4f7fb;color:#17233d}
+header{background:linear-gradient(135deg,#1f4fd8,#5b7fff);color:#fff;padding:36px 48px}
+header h1{margin:0 0 8px;font-size:32px} header p{margin:0;opacity:.9}
+.wrap{max-width:1280px;margin:0 auto;padding:28px 24px 60px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:#fff;border:1px solid #e1e8f4;border-radius:14px;padding:18px 20px;box-shadow:0 4px 14px rgba(31,79,216,.05)}
+.card h3{margin:0 0 8px;font-size:17px;color:#1f4fd8} .num{font-size:28px;font-weight:700;margin:4px 0 2px}
+.muted{color:#5f7089;font-size:14px;line-height:1.7} .badge{display:inline-block;background:#eef4ff;color:#1f4fd8;border-radius:999px;padding:4px 10px;font-size:12px;margin:2px 4px 2px 0}
+h2{margin:34px 0 14px;font-size:22px} table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}
+th,td{border-bottom:1px solid #e7edf6;padding:10px 12px;text-align:left;font-size:14px} th{background:#eef4ff;color:#1f4fd8}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px} .gallery img{width:100%;border-radius:10px;border:1px solid #e1e8f4}
+.gallery figure{margin:0;background:#fff;border-radius:12px;padding:10px} figcaption{font-size:13px;color:#5f7089;margin-top:6px}
+</style></head><body>
+<header><h1>CampusHub 校园服务中心 · 项目全景图</h1><p>> 版本：v3.0（全部内容由代码与运行结果重新生成） · 生成日期：2026-12-18 · 代码基线：`8160afe`（第 42 次提交）</p></header>
+<div class="wrap">
+<h2>核心指标</h2>
+<div class="grid">
+<div class="card"><h3>业务模块</h3><div class="num">12</div><div class="muted">用户、社团、竞赛、活动、二手、失物、消息、统计、文件、收藏、评论、管理后台</div></div>
+<div class="card"><h3>后端代码</h3><div class="num">100 文件 / 4992 行</div><div class="muted">14 Controller · 11 ServiceImpl · 20 Mapper · 18 Entity</div></div>
+<div class="card"><h3>前端页面</h3><div class="num">17 个</div><div class="muted">16 个功能页 + 404；36 个源文件 / 4426 行</div></div>
+<div class="card"><h3>API 契约</h3><div class="num">75 路径 / 90 操作</div><div class="muted">OpenAPI 3 · 60 个 Schema</div></div>
+<div class="card"><h3>数据库</h3><div class="num">19 表 / 161 字段</div><div class="muted">20 个二级索引 + 6 个唯一键</div></div>
+<div class="card"><h3>测试质量</h3><div class="num">74 用例全部通过</div><div class="muted">8 个测试类；JaCoCo 行覆盖 24.5%，核心 Service 24.6%</div></div>
 </div>
-</html>
+<h2>技术栈与版本（实测）</h2>
+<table><tr><th>层</th><th>技术</th><th>版本</th></tr>
+<tr><td>后端语言/框架</td><td>Java / Spring Boot</td><td>17 / 3.2.5</td></tr>
+<tr><td>持久层/认证/文档</td><td>MyBatis-Plus / jjwt / springdoc</td><td>3.5.5 / 0.12.6 / 2.3.0</td></tr>
+<tr><td>中间件</td><td>MySQL / Redis / RabbitMQ</td><td>8.0 / 7 / 3.12-management</td></tr>
+<tr><td>前端</td><td>Vue / Vite / Element Plus / Pinia / Vue Router / ECharts / axios</td><td>3.5.43 / 8.3.0 / 2.14.6 / 4.0.3 / 5.3.1 / 6.1.0 / 1.20.0</td></tr>
+</table>
+<h2>12 个业务模块</h2>
+<div class="grid">
+<div class="card"><h3>用户与认证</h3><div class="muted">注册、登录、JWT 刷新、个人资料与权限</div><div style="margin-top:8px"><span class="badge">注册登录</span><span class="badge">JWT 刷新</span><span class="badge">资料维护</span><span class="badge">密码修改</span></div></div>
+<div class="card"><h3>社团管理</h3><div class="muted">社团申请、审批、成员与发帖</div><div style="margin-top:8px"><span class="badge">社团申请</span><span class="badge">审批解散</span><span class="badge">成员管理</span><span class="badge">社团发帖</span></div></div>
+<div class="card"><h3>竞赛组队</h3><div class="muted">竞赛发布、队伍招募、成员审批与进度更新</div><div style="margin-top:8px"><span class="badge">竞赛发布</span><span class="badge">队伍招募</span><span class="badge">成员审批</span><span class="badge">进度更新</span></div></div>
+<div class="card"><h3>活动管理</h3><div class="muted">活动发布、报名、签到、状态流转与统计</div><div style="margin-top:8px"><span class="badge">活动发布</span><span class="badge">报名取消</span><span class="badge">签到码/签到</span><span class="badge">状态流转</span></div></div>
+<div class="card"><h3>二手闲置</h3><div class="muted">商品发布、预约、取消预约、售出与下架</div><div style="margin-top:8px"><span class="badge">商品发布</span><span class="badge">预约/取消</span><span class="badge">确认售出</span><span class="badge">下架管理</span></div></div>
+<div class="card"><h3>失物招领</h3><div class="muted">失物/招领发布、认领、核验与解决</div><div style="margin-top:8px"><span class="badge">失物/招领</span><span class="badge">认领申请</span><span class="badge">核验驳回</span><span class="badge">标记解决</span></div></div>
+<div class="card"><h3>消息通知</h3><div class="muted">站内通知、未读计数、公告与 RabbitMQ 异步通知</div><div style="margin-top:8px"><span class="badge">站内通知</span><span class="badge">未读计数</span><span class="badge">公告发布</span><span class="badge">异步消费</span></div></div>
+<div class="card"><h3>数据统计</h3><div class="muted">看板聚合、趋势、分布与缓存</div><div style="margin-top:8px"><span class="badge">趋势统计</span><span class="badge">用户统计</span><span class="badge">活动参与率</span><span class="badge">缓存看板</span></div></div>
+<div class="card"><h3>文件管理</h3><div class="muted">文件上传、列表与删除</div><div style="margin-top:8px"><span class="badge">文件上传</span><span class="badge">文件列表</span><span class="badge">文件删除</span></div></div>
+<div class="card"><h3>收藏中心</h3><div class="muted">多目标类型收藏、取消与收藏状态检查</div><div style="margin-top:8px"><span class="badge">收藏目标</span><span class="badge">取消收藏</span><span class="badge">状态检查</span></div></div>
+<div class="card"><h3>评论互动</h3><div class="muted">统一评论发布、删除与目标评论查询</div><div style="margin-top:8px"><span class="badge">发表评论</span><span class="badge">评论列表</span><span class="badge">删除评论</span></div></div>
+<div class="card"><h3>管理后台</h3><div class="muted">用户管理、角色调整、操作审计日志</div><div style="margin-top:8px"><span class="badge">用户管理</span><span class="badge">角色调整</span><span class="badge">操作审计</span></div></div>
+</div>
+<h2>最新运行截图（2026-12-18 实机重拍）</h2>
+<div class="gallery">
+<figure><img src="screenshots/01-登录页.png" alt="登录页"><figcaption>登录页 · `/login`</figcaption></figure>
+<figure><img src="screenshots/02-注册页.png" alt="注册页"><figcaption>注册页 · `/register`</figcaption></figure>
+<figure><img src="screenshots/03-首页.png" alt="首页"><figcaption>首页 · `/dashboard`</figcaption></figure>
+<figure><img src="screenshots/04-搜索页.png" alt="搜索页"><figcaption>搜索页 · `/search`</figcaption></figure>
+<figure><img src="screenshots/05-社团列表.png" alt="社团列表"><figcaption>社团列表 · `/club`</figcaption></figure>
+<figure><img src="screenshots/06-社团详情.png" alt="社团详情"><figcaption>社团详情 · `/club/1`</figcaption></figure>
+<figure><img src="screenshots/07-竞赛组队.png" alt="竞赛组队"><figcaption>竞赛组队 · `/competition`</figcaption></figure>
+<figure><img src="screenshots/08-竞赛详情.png" alt="竞赛详情"><figcaption>竞赛详情 · `/competition/1`</figcaption></figure>
+<figure><img src="screenshots/09-活动列表.png" alt="活动列表"><figcaption>活动列表 · `/activity`</figcaption></figure>
+<figure><img src="screenshots/10-活动详情.png" alt="活动详情"><figcaption>活动详情 · `/activity/1`</figcaption></figure>
+<figure><img src="screenshots/11-二手闲置.png" alt="二手闲置"><figcaption>二手闲置 · `/secondhand`</figcaption></figure>
+<figure><img src="screenshots/12-失物招领.png" alt="失物招领"><figcaption>失物招领 · `/lostfound`</figcaption></figure>
+</div>
+</div></body></html>

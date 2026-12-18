@@ -1,18 +1,13 @@
-@startuml L3-容器图
-!includeurl https://plantuml.com/stdlib/C4/C4_Container
-title 图 4-3 CampusHub 容器图（C4-Container）
-Person(user, "用户（学生/社长/管理员）")
-Container(spa, "前端 SPA", "Vue 3 + Vite + Element Plus + Pinia + ECharts", "16 个页面；axios 携带 JWT；/api 代理")
-Container(api, "后端应用", "Spring Boot 3.2 / Java 17", "Controller→Service→Mapper；拦截器+切面鉴权")
-ContainerDb(db, "MySQL 8.0", "关系型数据库", "19 张表")
-ContainerDb(cache, "Redis", "KV / 原子计数", "报名计数、签到码、登录限流、Token 状态、看板缓存")
-ContainerQueue(mq, "RabbitMQ 3.12", "消息队列", "3 个业务队列 + 死信队列")
-ContainerDb(fs, "本地文件系统", "uploads 目录", "上传图片/PDF")
-Rel(user, spa, "浏览器访问")
-Rel(spa, api, "REST /api + Bearer JWT")
-Rel(api, db, "JDBC / MyBatis-Plus")
-Rel(api, cache, "INCR/DECR/SETNX/GET")
-Rel(api, mq, "AMQP 发布事件")
-Rel(mq, api, "监听消费 → 站内信")
-Rel(api, fs, "读写文件")
+@startuml
+node "浏览器 SPA" as B
+node "Vite/Nginx" as F
+node "Spring Boot 后端 :8080" as API
+database "MySQL 8.0" as DB
+redis "Redis 7" as R
+queue "RabbitMQ 3.12" as MQ
+B --> F: HTTPS
+F --> API: /api
+API --> DB: JDBC
+API --> R: RESP
+API --> MQ: AMQP
 @enduml

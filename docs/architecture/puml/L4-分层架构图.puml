@@ -1,33 +1,11 @@
-@startuml L4-分层架构图
-title 图 4-4 后端分层架构图（禁止反向依赖）
-skinparam packageStyle rectangle
-package "接口层（Controller + common 拦截器/切面）" {
-  [JwtAuthInterceptor]
-  [@RequireRole / RoleAspect]
-  [@AuditLog / AuditLogAspect]
-  [XxxController]
-}
-package "业务层（Service / ServiceImpl）" {
-  [XxxService]
-  [状态机校验 + 归属校验]
-  [EventPublisher]
-}
-package "数据访问层（Mapper）" {
-  [XxxMapper extends BaseMapper]
-  [StatMapper / 聚合 SQL]
-}
-package "基础设施" {
-  [MySQL]
-  [Redis]
-  [RabbitMQ]
-  [本地文件系统]
-}
-[XxxController] --> [XxxService] : 只能调用接口
-[XxxService] --> [XxxMapper] : 事务边界在 Service
-[XxxMapper] --> [MySQL]
-[XxxService] --> [Redis]
-[XxxService] --> [EventPublisher]
-[EventPublisher] --> [RabbitMQ]
-[RabbitMQ] --> [NotificationConsumer]
-[NotificationConsumer] ..> [XxxService] : 写站内信
+@startuml
+package "表现层" as P1
+package "接口层 Controller" as P2
+package "业务层 ServiceImpl" as P3
+package "持久层 Mapper" as P4
+package "数据层" as P5
+P1 --> P2
+P2 --> P3
+P3 --> P4
+P4 --> P5
 @enduml

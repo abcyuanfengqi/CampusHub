@@ -1,26 +1,16 @@
-@startuml L2-功能结构图
-title 图 4-2 CampusHub 功能结构图（12 模块）
-skinparam rectangleBorderStyle roundCorner
-rectangle "CampusHub 校园服务中心" {
-  rectangle "M1 用户与权限" as M1
-  rectangle "M2 社团管理" as M2
-  rectangle "M3 竞赛组队" as M3
-  rectangle "M4 活动组织" as M4
-  rectangle "M5 消息通知" as M5
-  rectangle "M6 二手闲置" as M6
-  rectangle "M7 失物招领" as M7
-  rectangle "M8 文件管理" as M8
-  rectangle "M9 数据看板" as M9
-  rectangle "收藏 / 评论 / 管理后台（支撑模块）" as MX
+@startuml
+package "CampusHub 12 模块" {
+  rectangle "用户与认证" as user
+  rectangle "社团管理" as club
+  rectangle "竞赛组队" as competition
+  rectangle "活动管理" as activity
+  rectangle "二手闲置" as secondhand
+  rectangle "失物招领" as lostfound
+  rectangle "消息通知" as notify
+  rectangle "数据统计" as stat
+  rectangle "文件管理" as file
+  rectangle "收藏中心" as favorite
+  rectangle "评论互动" as comment
+  rectangle "管理后台" as admin
 }
-M1 --> M1a : 注册登录 / JWT / 资料 / 改密 / 管理员用户管理
-M2 --> M2a : 创建审批 / 入社申请审批 / 成员 / 动态
-M3 --> M3a : 发布竞赛 / 建队 / 入队 / 解散踢人
-M4 --> M4a : 状态机 / 报名 / 动态签到码 / 名单
-M5 --> M5a : 站内信 / 公告 / MQ 消费者
-M6 --> M6a : 发布 / 预约 / 取消预约 / 成交 / 下架
-M7 --> M7a : 发布 / 认领 / 结案 / 30 天归档
-M8 --> M8a : 白名单上传 / 静态映射 / 删除
-M9 --> M9a : 每日统计 / 实时聚合看板
-MX --> MXa : 收藏切换 / 评论 / 操作审计日志
 @enduml

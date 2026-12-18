@@ -1,31 +1,18 @@
-@startuml D1-数据实体关系图
-title 图 5-1 数据实体关系图（ER，19 张表核心 14 张）
-hide circle
-entity sys_user { id PK username password role status }
-entity club { id PK name status member_count leader_id FK }
-entity club_member { id PK club_id FK user_id FK role status apply_reason }
-entity club_post { id PK club_id FK user_id FK title images }
-entity activity { id PK title status max_participants current_participants organizer_id FK }
-entity activity_registration { id PK activity_id FK user_id FK status }
-entity activity_checkin { id PK activity_id FK user_id FK checkin_method }
-entity competition { id PK name level status register_deadline }
-entity competition_team { id PK competition_id FK leader_id FK member_count max_members status }
-entity team_member { id PK team_id FK user_id FK role }
-entity secondhand_item { id PK title price condition_level status seller_id FK buyer_id FK }
-entity lost_found { id PK type title status publisher_id FK finder_id FK contact }
-entity notification { id PK user_id FK title type ref_id is_read }
-entity favorite { id PK user_id FK target_type target_id }
+@startuml
+entity sys_user
+entity club
+entity club_member
+entity activity
+entity activity_registration
+entity competition
+entity competition_team
+entity secondhand_item
+entity lost_found
+entity notification
 sys_user ||--o{ club_member
 club ||--o{ club_member
-club ||--o{ club_post
-sys_user ||--o{ activity
+club ||--o{ activity
 activity ||--o{ activity_registration
-activity ||--o{ activity_checkin
 sys_user ||--o{ activity_registration
 competition ||--o{ competition_team
-competition_team ||--o{ team_member
-sys_user ||--o{ secondhand_item
-sys_user ||--o{ lost_found
-sys_user ||--o{ notification
-sys_user ||--o{ favorite
 @enduml

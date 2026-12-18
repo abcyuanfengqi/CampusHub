@@ -1,31 +1,13 @@
-@startuml L5-领域模型类图
-title 图 4-5 领域模型类图（核心实体 14 个）
-class User { id username role status }
-class Club { id name status memberCount leaderId }
-class ClubMember { id clubId userId role status applyReason }
-class ClubPost { id clubId userId title content }
-class Competition { id name level status registerDeadline }
-class CompetitionTeam { id competitionId name leaderId memberCount maxMembers status }
-class TeamMember { id teamId userId role }
-class Activity { id title status maxParticipants currentParticipants organizerId startTime endTime }
-class ActivityRegistration { id activityId userId status }
-class ActivityCheckin { id activityId userId checkinMethod }
-class SecondhandItem { id title price conditionLevel status sellerId buyerId }
-class LostFound { id type title status publisherId finderId contact }
-class Notification { id userId title type refId isRead }
-class Announcement { id title content status publisherId }
-User "1" -- "*" ClubMember
-Club "1" -- "*" ClubMember
-Club "1" -- "*" ClubPost
-User "1" -- "*" Club : leader
-Competition "1" -- "*" CompetitionTeam
-CompetitionTeam "1" -- "*" TeamMember
-User "1" -- "*" Activity : organizer
-Activity "1" -- "*" ActivityRegistration
-Activity "1" -- "*" ActivityCheckin
-User "1" -- "*" ActivityRegistration
-User "1" -- "*" SecondhandItem : seller
-User "1" -- "*" LostFound : publisher
-User "1" -- "*" Notification
-User "1" -- "*" Announcement : publisher
+@startuml
+class User
+class Club
+class Activity
+class Competition
+class SecondhandItem
+class LostFound
+class Notification
+User "1" --> "*" Club
+Club "1" --> "*" Activity
+User "1" --> "*" Activity
+Competition "1" --> "*" CompetitionTeam
 @enduml
