@@ -31,7 +31,7 @@ START_ENV = [
     ('MySQL', '8.0（D:\\mysql-data，端口 3306）', '业务数据库 campus_hub（19 张表）'),
     ('Redis', '7.x（端口 6379）', '名额/签到码缓存、JWT 角色覆盖、看板缓存'),
     ('RabbitMQ', '3.12.12（5672 AMQP / 15672 管理台）', '站内通知异步投递'),
-    ('Node.js + Vite', 'Node 20 / Vite 5（端口 5173）', '前端开发服务器，/api 代理到 8080'),
+    ('Node.js + Vite', 'Node 22 / Vite 8.3.0（端口 5173，Vue 3.5.43 + Element Plus 2.14.6）', '前端开发服务器，/api 代理到 8080'),
     ('IntelliJ IDEA', '2024+（D:\\tools\\idea）', '后端开发与运行'),
     ('VS Code', '（D:\\tools\\Microsoft VS Code）', '前端开发与运行'),
 ]
@@ -451,7 +451,7 @@ def build_docx():
     table(doc, ['账号', '密码', '角色', '演示用途'], ACCOUNTS, widths=[3.4, 1.8, 4.6, 7.2])
 
     h1(doc, '4. 逐模块功能演示')
-    body(doc, '下表按需求规格说明书 M1~M9 逐项给出页面操作步骤与预期结果；M10~M12 为扩展功能。所有结论均有脚本实测支撑。')
+    body(doc, '下表按需求规格说明书 12 个模块（M1~M12）逐项给出页面操作步骤与预期结果。所有结论均有脚本实测支撑。')
     for m in MODULES:
         h2(doc, f"{m['code']} {m['title']}")
         body(doc, f"文档要求：{m['req']}")

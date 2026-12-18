@@ -8,10 +8,10 @@
 
 | 层 | 技术 |
 |---|---|
-| 后端 | Java 17、Spring Boot 3.2、MyBatis-Plus 3.5、Spring Security + JWT、BCrypt 密码哈希 |
-| 存储 | MySQL 8.0（19 张表）、Redis（活动名额原子扣减 / 签到码 / 登录限流 / 看板缓存 / MQ 幂等） |
+| 后端 | Java 17（17.0.12）、Spring Boot 3.2.5、MyBatis-Plus 3.5.5、jjwt 0.12.6、Spring Security + BCrypt |
+| 存储 | MySQL 8.0（19 张表）、Redis（开发 5.0.14 / 容器 7；活动名额原子扣减 / 签到码 / 登录限流 / 看板缓存 / MQ 幂等） |
 | 消息 | RabbitMQ 3.12（活动报名、社团审批与入社、组队、二手成交与预约、失物认领异步通知 + 死信队列） |
-| 前端 | Vue 3、Element Plus、Vite、Pinia、Vue Router、ECharts |
+| 前端 | Vue 3.5.43、Vite 8.3.0、Element Plus 2.14.6、Pinia 4.0.3、Vue Router 5.3.1、Axios 1.20.0、ECharts 6.1.0 |
 | 文档 | SpringDoc OpenAPI（Swagger UI） |
 | 部署 | Docker Compose 一键编排（MySQL/Redis/RabbitMQ/后端/前端 Nginx） |
 
@@ -44,7 +44,7 @@ CampusHub/
 │   ├── Dockerfile / nginx.conf  # 前端镜像与 Nginx 反向代理
 │   └── src/
 │       ├── api/                 # 接口封装
-│       ├── views/               # 16 个页面（登录/注册/首页/搜索/社团/竞赛/活动/二手/失物/消息/看板/管理后台/个人中心/404）
+│       ├── views/               # 17 个页面（16 个功能页 + 404；登录/注册/首页/搜索/社团/竞赛/活动/二手/失物/消息/看板/管理后台/个人中心/详情页等）
 │       ├── components/          # ImageUpload / CoverBox 通用组件
 │       ├── stores/              # Pinia（useUserStore / useNotifyStore）
 │       ├── layouts/             # 主布局（可折叠侧边栏 + 面包屑 + 全局搜索 + 未读铃铛）
@@ -52,7 +52,7 @@ CampusHub/
 │       └── utils/request.js     # axios 封装（JWT Bearer + 401 清理并跳转登录）
 ├── docs/                        # 课程文档
 │   ├── architecture/            # 五视图架构文档（19 份编号 md + 11 张 PNG + 8 条 ADR）
-│   ├── skills/                  # 开发用 AI-Skill 包（3 个，含可执行脚本与模板）
+│   ├── skills/                  # 开发用 AI-Skill 包（5 个，含可执行脚本与模板）
 │   ├── sql/init.sql             # 建库建表 SQL（19 张表）
 │   ├── sql/seed.sql             # 演示种子数据（11 账号 / 9 社团 / 8 活动 / 5 竞赛 / 12 二手 / 8 失物 / 14 天统计）
 │   └── 需求规格说明书.md
@@ -66,7 +66,7 @@ CampusHub/
 ## 环境要求
 
 - JDK 17+、Maven 3.8+
-- Node.js 18+（npm）
+- Node.js 20.19+（推荐 22 LTS；Vite 8 要求，npm）
 - MySQL 8.0（端口 3306，库 campus_hub）
 - Redis（端口 6379）
 - RabbitMQ（端口 5672，默认 guest/guest）
