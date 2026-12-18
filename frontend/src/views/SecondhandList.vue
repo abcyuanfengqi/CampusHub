@@ -9,6 +9,8 @@
       <el-input v-model="keyword" placeholder="搜索商品" clearable style="width: 220px" @keyup.enter="reload" @clear="reload">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
+          <el-input v-model="minPrice" placeholder="最低价" clearable style="width: 96px" @keyup.enter="reload" @clear="reload" />
+          <el-input v-model="maxPrice" placeholder="最高价" clearable style="width: 96px" @keyup.enter="reload" @clear="reload" />
       <div class="filter-pills">
         <span class="pill" :class="{ active: category === '' }" @click="setCategory('')">全部</span>
         <span class="pill" v-for="c in categories" :key="c" :class="{ active: category === c }" @click="setCategory(c)">{{ c }}</span>
@@ -151,6 +153,8 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(12)
 const keyword = ref('')
+const minPrice = ref('')
+const maxPrice = ref('')
 const category = ref('')
 const sort = ref('latest')
 const loading = ref(false)
@@ -182,7 +186,7 @@ const firstImage = (val) => parseImages(val)[0] || ''
 const load = async () => {
   loading.value = true
   try {
-    const res = await getItems({ page: page.value, size: size.value, keyword: keyword.value || undefined, category: category.value || undefined })
+    const res = await getItems({ page: page.value, size: size.value, keyword: keyword.value || undefined, category: category.value || undefined, minPrice: minPrice.value || undefined, maxPrice: maxPrice.value || undefined })
     list.value = res.data.records || []
     total.value = res.data.total || 0
   } finally {

@@ -115,6 +115,20 @@ public class StatServiceImpl {
         result.put("activityStatus", statMapper.activityStatus());
         result.put("topClubs", statMapper.topClubs());
 
+        // ===== 2026-12-18 功能补齐：日活、热门活动、活动参与率、二手分类 =====
+        LocalDate today = LocalDate.now();
+        long activeToday = statMapper.countActiveUsers(today.atStartOfDay(), today.plusDays(1).atStartOfDay());
+        userStats.put("activeUsers", activeToday);
+        result.put("activeUsers", activeToday);
+        Map<String, Object> part = statMapper.activityParticipation();
+        Object joinedObj = part == null ? null : (part.get("joined") != null ? part.get("joined") : part.get("JOINED"));
+        Object capObj = part == null ? null : (part.get("capacity") != null ? part.get("capacity") : part.get("CAPACITY"));
+        long joinedCnt = joinedObj == null ? 0 : ((Number) joinedObj).longValue();
+        long capCnt = capObj == null ? 0 : ((Number) capObj).longValue();
+        result.put("activityParticipationRate", capCnt > 0 ? Math.round(joinedCnt * 1000.0 / capCnt) / 10.0 : 0.0);
+        result.put("topActivities", statMapper.topActivities());
+        result.put("secondhandCategory", statMapper.secondhandCategory());
+
         try {
             String json = objectMapper.writeValueAsString(result);
             redisTemplate.opsForValue().set(cacheKey, json, CACHE_TTL);

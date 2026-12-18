@@ -46,10 +46,12 @@ public class NotifyServiceImpl implements NotifyService {
     }
 
     @Override
-    public Page<Notification> pageMine(Long userId, int page, int size) {
+    public Page<Notification> pageMine(Long userId, int page, int size, String type, Integer isRead) {
         return notificationMapper.selectPage(new Page<>(page, size),
                 new LambdaQueryWrapper<Notification>()
                         .eq(Notification::getUserId, userId)
+                        .eq(StringUtils.hasText(type), Notification::getType, type)
+                        .eq(isRead != null, Notification::getIsRead, isRead)
                         .orderByDesc(Notification::getCreateTime));
     }
 

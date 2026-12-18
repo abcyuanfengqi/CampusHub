@@ -18,6 +18,7 @@ export const publishLostFound = (data) => request.post('/lostfound', data)
 export const updateLostFound = (data) => request.put('/lostfound', data)
 export const claimLostFound = (id) => request.post(`/lostfound/${id}/claim`)
 export const resolveLostFound = (id) => request.post(`/lostfound/${id}/resolve`)
+export const rejectClaimLostFound = (id) => request.post(`/lostfound/${id}/reject-claim`)
 export const myLostFounds = (params) => request.get('/lostfound/mine', { params })
 
 // 通知与公告

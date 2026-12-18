@@ -60,8 +60,9 @@ public class ClubController {
                                    @RequestParam(defaultValue = "10") int size,
                                    @RequestParam(required = false) String keyword,
                                    @RequestParam(required = false) String category,
-                                   @RequestParam(required = false) String status) {
-        return Result.success(clubService.pageClubs(page, size, keyword, category, status));
+                                   @RequestParam(required = false) String status,
+                                   @RequestParam(required = false) String sortBy) {
+        return Result.success(clubService.pageClubs(page, size, keyword, category, status, sortBy));
     }
 
     /** 我加入的社团（注意：必须放在 /{id} 之前，避免 mine 被当成路径变量） */
@@ -103,6 +104,15 @@ public class ClubController {
     @AuditLog(module = "社团管理", action = "移除社团成员")
     public Result<Void> removeMember(@PathVariable Long id, @PathVariable Long memberId) {
         clubService.removeMember(id, memberId);
+        return Result.success();
+    }
+
+    /** 分配/转让成员角色（社长/管理员）：role=LEADER 表示转让社长，role=MEMBER 表示设为普通成员 */
+    @PutMapping("/{id}/members/{memberId}/role")
+    @AuditLog(module = "社团管理", action = "分配成员角色")
+    public Result<Void> changeRole(@PathVariable Long id, @PathVariable Long memberId,
+                                   @RequestParam String role) {
+        clubService.changeMemberRole(id, memberId, role);
         return Result.success();
     }
 

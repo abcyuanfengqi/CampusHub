@@ -18,5 +18,6 @@ public class TeamMember {
     private Long teamId;
     private Long userId;
     private String role;   // LEADER / MEMBER
+    private String status; // PENDING(申请中) / APPROVED(已入队) / REJECTED(已驳回)
     private LocalDateTime joinTime;
 }

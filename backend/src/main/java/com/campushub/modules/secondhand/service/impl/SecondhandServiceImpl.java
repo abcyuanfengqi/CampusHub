@@ -103,7 +103,11 @@ public class SecondhandServiceImpl {
         return get(item.getId());
     }
 
-    public Page<SecondhandItem> page(int page, int size, String keyword, String category) {
+    public Page<SecondhandItem> page(int page, int size, String keyword, String category,
+                                     BigDecimal minPrice, BigDecimal maxPrice) {
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new BusinessException("最低价不能高于最高价");
+        }
         LambdaQueryWrapper<SecondhandItem> qw = new LambdaQueryWrapper<>();
         // 用 IN 枚举替代 != 排除下架：可命中 idx_secondhand_status_time 索引（!= 在 MySQL 中通常退化为全表扫描）
         qw.in(SecondhandItem::getStatus, List.of("ON_SALE", "RESERVED", "SOLD"));
@@ -112,6 +116,12 @@ public class SecondhandServiceImpl {
         }
         if (StringUtils.hasText(category)) {
             qw.eq(SecondhandItem::getCategory, category);
+        }
+        if (minPrice != null) {
+            qw.ge(SecondhandItem::getPrice, minPrice);
+        }
+        if (maxPrice != null) {
+            qw.le(SecondhandItem::getPrice, maxPrice);
         }
         qw.orderByDesc(SecondhandItem::getCreateTime);
         return itemMapper.selectPage(new Page<>(page, size), qw);

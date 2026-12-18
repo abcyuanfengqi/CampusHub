@@ -406,6 +406,52 @@ public class ActivityServiceImpl implements ActivityService {
     }
 
     @Override
+    @Transactional
+    public Map<String, Object> manualCheckin(Long activityId, Long userId) {
+        Activity a = getActivity(activityId);
+        requireOrganizerOrAdmin(a);
+        if (!"IN_PROGRESS".equals(a.getStatus()) && !"REGISTERING".equals(a.getStatus())) {
+            throw new BusinessException("活动未开始或已结束，不能签到");
+        }
+        ActivityRegistration reg = registrationMapper.selectOne(
+                new LambdaQueryWrapper<ActivityRegistration>()
+                        .eq(ActivityRegistration::getActivityId, activityId)
+                        .eq(ActivityRegistration::getUserId, userId));
+        if (reg == null || !("REGISTERED".equals(reg.getStatus()) || "CHECKED_IN".equals(reg.getStatus()))) {
+            throw new BusinessException("该用户未报名该活动");
+        }
+        if ("CHECKED_IN".equals(reg.getStatus())) {
+            throw new BusinessException("该用户已签到");
+        }
+        ActivityCheckin exist = checkinMapper.selectOne(
+                new LambdaQueryWrapper<ActivityCheckin>()
+                        .eq(ActivityCheckin::getActivityId, activityId)
+                        .eq(ActivityCheckin::getUserId, userId));
+        if (exist == null) {
+            exist = new ActivityCheckin();
+            exist.setActivityId(activityId);
+            exist.setUserId(userId);
+            exist.setCheckinTime(LocalDateTime.now());
+            exist.setCheckinMethod("MANUAL");
+            checkinMapper.insert(exist);
+        }
+        registrationMapper.update(null,
+                new UpdateWrapper<ActivityRegistration>()
+                        .eq("activity_id", activityId)
+                        .eq("user_id", userId)
+                        .set("status", "CHECKED_IN")
+                        .set("check_in_time", LocalDateTime.now()));
+        Map<String, Object> result = new HashMap<>();
+        result.put("checkinId", exist.getId());
+        result.put("activityId", activityId);
+        result.put("userId", userId);
+        result.put("status", "CHECKED_IN");
+        result.put("checkinMethod", "MANUAL");
+        result.put("checkinTime", exist.getCheckinTime());
+        return result;
+    }
+
+    @Override
     public List<Map<String, Object>> registrations(Long activityId) {
         Activity a = getActivity(activityId);
         requireOrganizerOrAdmin(a);

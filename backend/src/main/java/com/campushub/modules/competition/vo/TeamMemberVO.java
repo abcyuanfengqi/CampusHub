@@ -17,5 +17,6 @@ public class TeamMemberVO {
     private String avatar;
     private String skills;
     private String role;
+    private String status;
     private LocalDateTime joinTime;
 }

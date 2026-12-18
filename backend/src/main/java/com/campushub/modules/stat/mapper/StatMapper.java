@@ -66,6 +66,22 @@ public interface StatMapper {
     @Select("SELECT status AS name, COUNT(*) AS value FROM activity GROUP BY status")
     List<Map<String, Object>> activityStatus();
 
+    /** 热门活动 Top5（按有效报名人次） */
+    @Select("SELECT a.title AS name, COUNT(r.id) AS value FROM activity a "
+            + "LEFT JOIN activity_registration r ON r.activity_id = a.id AND r.status IN ('REGISTERED','CHECKED_IN') "
+            + "WHERE a.status <> 'DRAFT' GROUP BY a.id, a.title ORDER BY value DESC, a.id ASC LIMIT 5")
+    List<Map<String, Object>> topActivities();
+
+    /** 活动参与率：非草稿/取消活动的已报名人次 / 总名额 */
+    @Select("SELECT IFNULL(SUM(current_participants), 0) AS joined, IFNULL(SUM(max_participants), 0) AS capacity "
+            + "FROM activity WHERE status NOT IN ('DRAFT','CANCELLED')")
+    Map<String, Object> activityParticipation();
+
+    /** 二手分类分布 */
+    @Select("SELECT IFNULL(category, '其他') AS name, COUNT(*) AS value FROM secondhand_item "
+            + "WHERE status <> 'OFF_SHELF' GROUP BY IFNULL(category, '其他') ORDER BY value DESC")
+    List<Map<String, Object>> secondhandCategory();
+
     /** 社团活跃度排行（按成员数） */
     @Select("SELECT name, member_count AS value FROM club WHERE status = 'APPROVED' "
             + "ORDER BY member_count DESC LIMIT 6")

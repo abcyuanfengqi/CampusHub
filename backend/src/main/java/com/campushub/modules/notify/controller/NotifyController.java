@@ -27,8 +27,10 @@ public class NotifyController {
     /** 我的消息（分页） */
     @GetMapping
     public Result<Page<Notification>> page(@RequestParam(defaultValue = "1") int page,
-                                           @RequestParam(defaultValue = "10") int size) {
-        return Result.success(notifyService.pageMine(UserContext.getUserId(), page, size));
+                                           @RequestParam(defaultValue = "10") int size,
+                                           @RequestParam(required = false) String type,
+                                           @RequestParam(required = false) Integer isRead) {
+        return Result.success(notifyService.pageMine(UserContext.getUserId(), page, size, type, isRead));
     }
 
     /** 未读数量 */

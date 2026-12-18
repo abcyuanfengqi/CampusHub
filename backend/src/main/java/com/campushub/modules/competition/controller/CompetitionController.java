@@ -75,11 +75,27 @@ public class CompetitionController {
         return Result.success(competitionService.teams(id));
     }
 
-    /** 加入队伍（满员拒绝，唯一键防重复） */
+    /** 申请加入队伍（提交申请 PENDING，等待队长审批；满员/重复/一人一赛校验） */
     @PostMapping("/team/{teamId}/join")
     public Result<Void> join(@PathVariable Long teamId) {
-        competitionService.joinTeam(teamId);
+        competitionService.applyTeam(teamId);
         return Result.success();
+    }
+
+    /** 审批入队申请（队长或管理员；pass=true 通过 / false 驳回） */
+    @PutMapping("/team/{teamId}/member/{memberId}/approve")
+    public Result<Void> approveMember(@PathVariable Long teamId, @PathVariable Long memberId,
+                                      @RequestParam boolean pass) {
+        competitionService.approveTeamMember(teamId, memberId, pass);
+        return Result.success();
+    }
+
+    /** 更新竞赛进度（管理员或社长） */
+    @PutMapping("/{id}/progress")
+    @RequireRole({"ADMIN", "CLUB_LEADER"})
+    @AuditLog(module = "竞赛组队", action = "更新竞赛进度")
+    public Result<Competition> updateProgress(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        return Result.success(competitionService.updateProgress(id, body.get("progress")));
     }
 
     /** 退出队伍 */

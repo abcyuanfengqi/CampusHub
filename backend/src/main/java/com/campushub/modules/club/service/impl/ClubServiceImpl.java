@@ -150,7 +150,7 @@ public class ClubServiceImpl implements ClubService {
     }
 
     @Override
-    public Page<Club> pageClubs(int page, int size, String keyword, String category, String status) {
+    public Page<Club> pageClubs(int page, int size, String keyword, String category, String status, String sortBy) {
         LambdaQueryWrapper<Club> qw = new LambdaQueryWrapper<>();
         if (StringUtils.hasText(keyword)) {
             qw.like(Club::getName, keyword);
@@ -163,8 +163,54 @@ public class ClubServiceImpl implements ClubService {
         } else {
             qw.ne(Club::getStatus, "REJECTED").ne(Club::getStatus, "DISBANDED");
         }
-        qw.orderByDesc(Club::getCreateTime);
+        if ("hot".equalsIgnoreCase(sortBy) || "recommend".equalsIgnoreCase(sortBy)) {
+            // 热度 / 推荐：按成员数降序，其次最近更新
+            qw.orderByDesc(Club::getMemberCount).orderByDesc(Club::getUpdateTime);
+        } else if ("name".equalsIgnoreCase(sortBy)) {
+            qw.orderByAsc(Club::getName);
+        } else {
+            qw.orderByDesc(Club::getCreateTime);
+        }
         return clubMapper.selectPage(new Page<>(page, size), qw);
+    }
+
+    @Override
+    @Transactional
+    public void changeMemberRole(Long clubId, Long memberId, String role) {
+        Club club = getClub(clubId);
+        if (!isLeaderOrAdmin(club)) {
+            throw new BusinessException("仅社长或管理员可分配成员角色");
+        }
+        if (!"LEADER".equals(role) && !"MEMBER".equals(role)) {
+            throw new BusinessException("角色只能是 LEADER 或 MEMBER");
+        }
+        ClubMember member = clubMemberMapper.selectById(memberId);
+        if (member == null || !member.getClubId().equals(clubId)) {
+            throw new BusinessException("成员记录不存在");
+        }
+        if (!"APPROVED".equals(member.getStatus())) {
+            throw new BusinessException("仅已通过审批的成员可分配角色");
+        }
+        if ("LEADER".equals(role)) {
+            if ("LEADER".equals(member.getRole())) {
+                return; // 已经是社长
+            }
+            // 社长转让：原社长降为 MEMBER，目标成员升为 LEADER
+            clubMemberMapper.update(null, new UpdateWrapper<ClubMember>()
+                    .eq("club_id", clubId)
+                    .eq("user_id", club.getLeaderId())
+                    .set("role", "MEMBER"));
+            member.setRole("LEADER");
+            clubMemberMapper.updateById(member);
+            club.setLeaderId(member.getUserId());
+            clubMapper.updateById(club);
+        } else {
+            if ("LEADER".equals(member.getRole())) {
+                throw new BusinessException("不能直接降级社长，请先将社长转让给其他成员");
+            }
+            member.setRole("MEMBER");
+            clubMemberMapper.updateById(member);
+        }
     }
 
     @Override

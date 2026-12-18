@@ -116,6 +116,13 @@ public class ActivityController {
         return Result.success(activityService.checkIn(id, code));
     }
 
+    /** 组织者手动签到核销（无需签到码） */
+    @PutMapping("/{id}/registrations/{userId}/checkin")
+    @AuditLog(module = "活动组织", action = "手动签到")
+    public Result<Map<String, Object>> manualCheckin(@PathVariable Long id, @PathVariable Long userId) {
+        return Result.success(activityService.manualCheckin(id, userId));
+    }
+
     /** 报名/签到名单（组织者/管理员） */
     @GetMapping("/{id}/registrations")
     public Result<List<Map<String, Object>>> registrations(@PathVariable Long id) {

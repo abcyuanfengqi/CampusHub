@@ -85,13 +85,16 @@ public class LostFoundServiceImpl {
         return get(lf.getId());
     }
 
-    public Page<LostFound> page(int page, int size, String type, String keyword) {
+    public Page<LostFound> page(int page, int size, String type, String keyword, String location) {
         LambdaQueryWrapper<LostFound> qw = new LambdaQueryWrapper<>();
         if (StringUtils.hasText(type)) {
             qw.eq(LostFound::getType, type);
         }
         if (StringUtils.hasText(keyword)) {
             qw.like(LostFound::getTitle, keyword);
+        }
+        if (StringUtils.hasText(location)) {
+            qw.like(LostFound::getLocation, location);
         }
         qw.orderByDesc(LostFound::getCreateTime);
         return lostFoundMapper.selectPage(new Page<>(page, size), qw);
@@ -128,6 +131,25 @@ public class LostFoundServiceImpl {
         payload.put("claimerId", userId);
         eventPublisher.publish("LOSTFOUND_CLAIM_EVENT", lf.getPublisherId(), payload);
         return lf;
+    }
+
+    /** 驳回认领（仅发布人或管理员；CLAIMED → PENDING，释放认领人等待其他同学认领） */
+    @Transactional
+    public LostFound rejectClaim(Long id) {
+        LostFound lf = get(id);
+        if (!UserContext.isAdmin() && !lf.getPublisherId().equals(UserContext.getUserId())) {
+            throw new BusinessException("仅发布人或管理员可驳回认领");
+        }
+        if (!"CLAIMED".equals(lf.getStatus())) {
+            throw new BusinessException("当前状态没有待审核的认领申请");
+        }
+        lostFoundMapper.update(null,
+                new UpdateWrapper<LostFound>()
+                        .eq("id", id)
+                        .set("status", "PENDING")
+                        .set("finder_id", null)
+                        .set("update_time", LocalDateTime.now()));
+        return get(id);
     }
 
     /** 核实结案（仅发布人或管理员） */

@@ -13,9 +13,10 @@
         <span class="pill" :class="{ active: category === '' }" @click="setCategory('')">全部</span>
         <span class="pill" v-for="c in categories" :key="c" :class="{ active: category === c }" @click="setCategory(c)">{{ c }}</span>
       </div>
-      <el-radio-group v-model="sort" style="margin-left: auto" size="small">
+      <el-radio-group v-model="sort" style="margin-left: auto" size="small" @change="reload">
         <el-radio-button value="latest">最新</el-radio-button>
         <el-radio-button value="members">成员最多</el-radio-button>
+        <el-radio-button value="recommend">推荐（按热度）</el-radio-button>
       </el-radio-group>
     </div>
 
@@ -126,6 +127,7 @@ const joinReason = ref('')
 
 const sortedList = computed(() => {
   const arr = [...list.value]
+  if (sort.value === 'recommend') return arr
   if (sort.value === 'members') arr.sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0))
   return arr
 })
@@ -133,7 +135,7 @@ const sortedList = computed(() => {
 const load = async () => {
   loading.value = true
   try {
-    const res = await getClubs({ page: page.value, size: size.value, keyword: keyword.value || undefined, category: category.value || undefined })
+    const res = await getClubs({ page: page.value, size: size.value, keyword: keyword.value || undefined, category: category.value || undefined, sortBy: sort.value === 'recommend' ? 'recommend' : undefined })
     list.value = res.data.records || []
     total.value = res.data.total || 0
   } finally {

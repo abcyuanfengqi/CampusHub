@@ -70,6 +70,12 @@
         </el-table-column>
         <el-table-column label="报名时间" width="160"><template #default="{ row }">{{ formatTime(row.registerTime) }}</template></el-table-column>
         <el-table-column label="签到时间" width="160"><template #default="{ row }">{{ formatTime(row.checkInTime) }}</template></el-table-column>
+        <el-table-column label="操作" width="110">
+          <template #default="{ row }">
+            <el-button v-if="row.status === 'REGISTERED'" size="small" type="success" link @click="manualCheck(row)">手动签到</el-button>
+            <span v-else class="muted fs-12">已核销</span>
+          </template>
+        </el-table-column>
       </el-table>
       <el-empty v-if="!registrations.length" description="还没有同学报名" :image-size="60" />
     </div>
@@ -116,7 +122,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Clock, Location, User } from '@element-plus/icons-vue'
 import {
   getActivity, publishActivity, openActivity, finishActivity, cancelActivity,
-  registerActivity, cancelRegister, checkinActivity, generateCheckinCode,
+  registerActivity, cancelRegister, checkinActivity, generateCheckinCode, manualCheckin,
   getActivityRegistrations, myRegistrations
 } from '../api/activity'
 import { toggleFavorite, checkFavorite } from '../api/favorite'
@@ -207,6 +213,13 @@ const openCheckin = () => {
   codeInput.value = ''
   showCheckin.value = true
 }
+const manualCheck = async (row) => {
+  await ElMessageBox.confirm(`确认为 ${row.nickname || row.username} 手动签到吗？`, '手动签到', { type: 'info' })
+  await manualCheckin(activity.value.id, row.userId)
+  ElMessage.success('已手动签到')
+  load()
+}
+
 const submitCheckin = async () => {
   if (!codeInput.value.trim()) { ElMessage.warning('请输入签到码'); return }
   await checkinActivity(activity.value.id, codeInput.value.trim())

@@ -97,7 +97,10 @@
                   <el-button size="small" type="primary" link @click="approveMember(row, true)">通过</el-button>
                   <el-button size="small" type="danger" link @click="approveMember(row, false)">拒绝</el-button>
                 </template>
-                <el-button v-else size="small" type="danger" link @click="removeMember(row)">移除</el-button>
+                <template v-else>
+                  <el-button size="small" type="danger" link @click="removeMember(row)">移除</el-button>
+                  <el-button v-if="row.status === 'APPROVED'" size="small" type="primary" link @click="setLeader(row)">设为社长</el-button>
+                </template>
               </template>
             </template>
           </el-table-column>
@@ -165,7 +168,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Plus, EditPen, CollectionTag, User } from '@element-plus/icons-vue'
-import { getClub, getMembers, getPosts, publishPost, joinClub, leaveClub, approveMember as approveMemberApi, removeMember as removeMemberApi, updateClub, disbandClub, approveClub as approveClubApi } from '../api/club'
+import { getClub, getMembers, getPosts, publishPost, joinClub, leaveClub, approveMember as approveMemberApi, removeMember as removeMemberApi, changeMemberRole, updateClub, disbandClub, approveClub as approveClubApi } from '../api/club'
 import { useUserStore } from '../stores/user'
 import { CLUB_STATUS, MEMBER_STATUS, statusOf, imgUrl, formatTime, formatDate } from '../utils/format'
 import ImageUpload from '../components/ImageUpload.vue'
@@ -222,6 +225,13 @@ const removeMember = async (m) => {
   await ElMessageBox.confirm(`确定将 ${m.nickname || m.username} 移出社团吗？`, '提示', { type: 'warning' })
   await removeMemberApi(club.value.id, m.id)
   ElMessage.success('已移除')
+  load()
+}
+
+const setLeader = async (row) => {
+  await ElMessageBox.confirm(`确定将社长转让给 ${row.nickname || row.username} 吗？转让后您将变为普通成员。`, '转让社长', { type: 'warning' })
+  await changeMemberRole(club.value.id, row.id, 'LEADER')
+  ElMessage.success('社长已转让')
   load()
 }
 

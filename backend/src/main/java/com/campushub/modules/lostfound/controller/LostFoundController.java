@@ -36,8 +36,9 @@ public class LostFoundController {
     public Result<Page<LostFound>> page(@RequestParam(defaultValue = "1") int page,
                                         @RequestParam(defaultValue = "10") int size,
                                         @RequestParam(required = false) String type,
-                                        @RequestParam(required = false) String keyword) {
-        return Result.success(lostFoundService.page(page, size, type, keyword));
+                                        @RequestParam(required = false) String keyword,
+                                        @RequestParam(required = false) String location) {
+        return Result.success(lostFoundService.page(page, size, type, keyword, location));
     }
 
     /** 我发布的（放在 /{id} 之前） */
@@ -57,6 +58,13 @@ public class LostFoundController {
     @PostMapping("/{id}/claim")
     public Result<LostFound> claim(@PathVariable Long id) {
         return Result.success(lostFoundService.claim(id));
+    }
+
+    /** 驳回认领（CLAIMED→PENDING，发布人或管理员） */
+    @PostMapping("/{id}/reject-claim")
+    @AuditLog(module = "失物招领", action = "驳回认领")
+    public Result<LostFound> rejectClaim(@PathVariable Long id) {
+        return Result.success(lostFoundService.rejectClaim(id));
     }
 
     /** 核实结案（→RESOLVED，发布人或管理员） */

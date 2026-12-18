@@ -25,5 +25,7 @@ public class Competition {
     private LocalDate startDate;
     private LocalDate endDate;
     private String status;
+    /** 竞赛进度说明（管理员/社长维护） */
+    private String progress;
     private LocalDateTime createTime;
 }

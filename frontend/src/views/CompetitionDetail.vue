@@ -55,7 +55,7 @@
             <el-button v-if="roleInTeam(t.id) === 'LEADER' || userStore.isAdmin" size="small" type="danger" plain @click="disband(t)">解散</el-button>
             <el-button v-else-if="roleInTeam(t.id) === 'MEMBER'" size="small" type="danger" plain @click="leave(t)">退出队伍</el-button>
             <el-button v-else size="small" type="primary" :disabled="t.status !== 'RECRUITING' || deadlinePassed" @click="join(t)">
-              {{ t.status === 'FULL' ? '已满员' : '加入队伍' }}
+              {{ t.status === 'FULL' ? '已满员' : '申请加入' }}
             </el-button>
           </div>
         </div>
@@ -85,8 +85,13 @@
             <div class="member-name">{{ m.nickname || m.username }} <span class="muted-light">@{{ m.username }}</span></div>
             <div class="member-skills">{{ m.skills || '未填写技能标签' }}</div>
           </div>
-          <el-tag size="small" :type="m.role === 'LEADER' ? 'primary' : 'info'" effect="plain">{{ m.role === 'LEADER' ? '队长' : '队员' }}</el-tag>
-          <el-button v-if="m.role !== 'LEADER' && (currentTeam?.leaderId === userStore.user.id || userStore.isAdmin)" size="small" type="danger" link @click="kick(m)">移出</el-button>
+          <el-tag v-if="m.status === 'PENDING'" size="small" type="warning" effect="plain">待审批</el-tag>
+          <el-tag v-else size="small" :type="m.role === 'LEADER' ? 'primary' : 'info'" effect="plain">{{ m.role === 'LEADER' ? '队长' : '队员' }}</el-tag>
+          <template v-if="m.status === 'PENDING' && (currentTeam?.leaderId === userStore.user.id || userStore.isAdmin)">
+            <el-button size="small" type="primary" link @click="approveTeam(m, true)">通过</el-button>
+            <el-button size="small" type="danger" link @click="approveTeam(m, false)">驳回</el-button>
+          </template>
+          <el-button v-else-if="m.role !== 'LEADER' && (currentTeam?.leaderId === userStore.user.id || userStore.isAdmin)" size="small" type="danger" link @click="kick(m)">移出</el-button>
         </div>
       </div>
       <el-empty v-if="!teamMembers.length" description="暂无成员" :image-size="50" />
@@ -99,7 +104,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Plus, School, UserFilled } from '@element-plus/icons-vue'
-import { getCompetition, getTeams, getTeamMembers, createTeam, joinTeam, leaveTeam, disbandTeam, kickMember, myTeams } from '../api/competition'
+import { getCompetition, getTeams, getTeamMembers, createTeam, joinTeam, leaveTeam, disbandTeam, kickMember, approveTeamMember, myTeams } from '../api/competition'
 import { useUserStore } from '../stores/user'
 import { COMPETITION_STATUS, TEAM_STATUS, LEVEL_TEXT, statusOf, formatDate, imgUrl } from '../utils/format'
 
@@ -160,6 +165,12 @@ const disband = async (t) => {
   load()
 }
 
+const approveTeam = async (m, pass) => {
+  await approveTeamMember(currentTeam.value.id, m.id, pass)
+  ElMessage.success(pass ? '已通过入队申请' : '已驳回入队申请')
+  showMembers(currentTeam.value)
+  load()
+}
 const showMembers = async (t) => {
   currentTeam.value = t
   const res = await getTeamMembers(t.id)

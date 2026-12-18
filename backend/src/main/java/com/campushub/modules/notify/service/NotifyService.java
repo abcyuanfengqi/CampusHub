@@ -9,7 +9,7 @@ import java.util.List;
 public interface NotifyService {
     void send(Long userId, String title, String content, String type, Long refId);
     void sendToUserList(List<Long> userIds, String title, String content, String type, Long refId);
-    Page<Notification> pageMine(Long userId, int page, int size);
+    Page<Notification> pageMine(Long userId, int page, int size, String type, Integer isRead);
     long countUnread(Long userId);
     void markRead(Long notificationId, Long userId);
     void markAllRead(Long userId);

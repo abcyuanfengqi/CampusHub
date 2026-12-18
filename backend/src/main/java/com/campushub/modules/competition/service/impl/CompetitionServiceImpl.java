@@ -136,6 +136,7 @@ public class CompetitionServiceImpl implements CompetitionService {
         leader.setTeamId(team.getId());
         leader.setUserId(userId);
         leader.setRole("LEADER");
+        leader.setStatus("APPROVED");
         leader.setJoinTime(LocalDateTime.now());
         memberMapper.insert(leader);
         return team;
@@ -151,7 +152,7 @@ public class CompetitionServiceImpl implements CompetitionService {
 
     @Override
     @Transactional
-    public void joinTeam(Long teamId) {
+    public void applyTeam(Long teamId) {
         CompetitionTeam team = teamMapper.selectById(teamId);
         if (team == null) {
             throw new BusinessException("队伍不存在");
@@ -162,21 +163,78 @@ public class CompetitionServiceImpl implements CompetitionService {
         }
         checkDeadline(c);
         Long userId = UserContext.getUserId();
-        Long count = memberMapper.selectCount(
+        if (team.getLeaderId().equals(userId)) {
+            throw new BusinessException("您是队长，无需申请加入");
+        }
+        TeamMember exist = memberMapper.selectOne(
                 new LambdaQueryWrapper<TeamMember>()
                         .eq(TeamMember::getTeamId, teamId)
                         .eq(TeamMember::getUserId, userId));
-        if (count > 0) {
-            throw new BusinessException("已在该队伍中（唯一键防重复）");
-        }
-        // 一人一赛只能加入一支队伍：已在本竞赛其他队伍中则拒绝
-        if (teamMapper.countUserTeamsInCompetition(team.getCompetitionId(), userId) > 0) {
-            throw new BusinessException("您已参加该竞赛的其他队伍，不能重复加入");
+        if (exist != null) {
+            if ("PENDING".equals(exist.getStatus())) {
+                throw new BusinessException("您已提交入队申请，请等待队长审批");
+            }
+            if (exist.getStatus() == null || "APPROVED".equals(exist.getStatus())) {
+                throw new BusinessException("已在该队伍中");
+            }
+            // REJECTED：允许重新申请（复用原记录，唯一键 uk_team_user）
+            exist.setStatus("PENDING");
+            exist.setJoinTime(LocalDateTime.now());
+            memberMapper.updateById(exist);
+            return;
         }
         if (team.getMemberCount() >= team.getMaxMembers()) {
             throw new BusinessException("队伍已满员");
         }
-        // 乐观锁式条件更新：只有 member_count < max_members 才 +1，并发下不会超员
+        // 一人一赛只能加入一支队伍：已在本竞赛其他队伍中则拒绝
+        if (teamMapper.countUserTeamsInCompetition(team.getCompetitionId(), userId) > 0) {
+            throw new BusinessException("您已参加该竞赛的其他队伍，不能重复申请");
+        }
+        TeamMember member = new TeamMember();
+        member.setTeamId(teamId);
+        member.setUserId(userId);
+        member.setRole("MEMBER");
+        member.setStatus("PENDING");
+        member.setJoinTime(LocalDateTime.now());
+        memberMapper.insert(member);
+        // 通知队长有新申请（复用 TEAM_JOIN_EVENT，消息文案为“新成员申请”）
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("teamId", teamId);
+        payload.put("teamName", team.getName());
+        payload.put("leaderId", team.getLeaderId());
+        payload.put("memberName", UserContext.getUsername());
+        payload.put("result", "PENDING");
+        eventPublisher.publish("TEAM_JOIN_EVENT", team.getLeaderId(), payload);
+    }
+
+    @Override
+    @Transactional
+    public void approveTeamMember(Long teamId, Long memberId, boolean pass) {
+        CompetitionTeam team = teamMapper.selectById(teamId);
+        if (team == null) {
+            throw new BusinessException("队伍不存在");
+        }
+        if (!UserContext.isAdmin() && !team.getLeaderId().equals(UserContext.getUserId())) {
+            throw new BusinessException("仅队长或管理员可审批入队申请");
+        }
+        TeamMember member = memberMapper.selectById(memberId);
+        if (member == null || !member.getTeamId().equals(teamId)) {
+            throw new BusinessException("申请记录不存在");
+        }
+        if (!"PENDING".equals(member.getStatus())) {
+            throw new BusinessException("该申请已处理");
+        }
+        if (!pass) {
+            member.setStatus("REJECTED");
+            memberMapper.updateById(member);
+            return;
+        }
+        Competition c = getCompetition(team.getCompetitionId());
+        if (!"RECRUITING".equals(c.getStatus())) {
+            throw new BusinessException("竞赛当前不在报名阶段，无法通过入队申请");
+        }
+        checkDeadline(c);
+        // 条件更新：member_count < max_members 才 +1，并发下不超员
         int updated = teamMapper.update(null,
                 new UpdateWrapper<CompetitionTeam>()
                         .eq("id", teamId)
@@ -185,25 +243,38 @@ public class CompetitionServiceImpl implements CompetitionService {
         if (updated == 0) {
             throw new BusinessException("队伍已满员");
         }
-        TeamMember member = new TeamMember();
-        member.setTeamId(teamId);
-        member.setUserId(userId);
-        member.setRole("MEMBER");
+        member.setStatus("APPROVED");
         member.setJoinTime(LocalDateTime.now());
-        memberMapper.insert(member);
+        memberMapper.updateById(member);
 
         CompetitionTeam after = teamMapper.selectById(teamId);
         if (after != null && after.getMemberCount() >= after.getMaxMembers()) {
             teamMapper.update(null, new UpdateWrapper<CompetitionTeam>()
                     .eq("id", teamId).set("status", "FULL"));
         }
-        // 异步通知队长
         Map<String, Object> payload = new HashMap<>();
         payload.put("teamId", teamId);
         payload.put("teamName", team.getName());
         payload.put("leaderId", team.getLeaderId());
+        payload.put("memberId", memberId);
+        payload.put("userId", member.getUserId());
         payload.put("memberName", UserContext.getUsername());
+        payload.put("result", "APPROVED");
         eventPublisher.publish("TEAM_JOIN_EVENT", team.getLeaderId(), payload);
+    }
+
+    @Override
+    public Competition updateProgress(Long id, String progress) {
+        if (!UserContext.isAdmin() && !UserContext.isLeader()) {
+            throw new BusinessException("仅管理员或社长可更新竞赛进度");
+        }
+        if (progress == null || progress.trim().isEmpty() || progress.trim().length() > 100) {
+            throw new BusinessException("进度说明不能为空且不超过 100 个字符");
+        }
+        Competition c = getCompetition(id);
+        c.setProgress(progress.trim());
+        competitionMapper.updateById(c);
+        return c;
     }
 
     @Override
@@ -228,9 +299,10 @@ public class CompetitionServiceImpl implements CompetitionService {
             }
         }
         memberMapper.deleteById(member.getId());
+        boolean wasApproved = member.getStatus() == null || "APPROVED".equals(member.getStatus());
         CompetitionTeam team = teamMapper.selectById(teamId);
-        if (team != null) {
-            team.setMemberCount(Math.max(0, team.getMemberCount() - 1));
+        if (team != null && wasApproved) {
+            team.setMemberCount(Math.max(1, team.getMemberCount() - 1));
             if ("FULL".equals(team.getStatus())) {
                 team.setStatus("RECRUITING");
             }
@@ -269,12 +341,15 @@ public class CompetitionServiceImpl implements CompetitionService {
         if ("LEADER".equals(member.getRole())) {
             throw new BusinessException("队长不可被移出");
         }
+        boolean wasApproved = member.getStatus() == null || "APPROVED".equals(member.getStatus());
         memberMapper.deleteById(memberId);
-        team.setMemberCount(Math.max(1, team.getMemberCount() - 1));
-        if ("FULL".equals(team.getStatus())) {
-            team.setStatus("RECRUITING");
+        if (wasApproved) {
+            team.setMemberCount(Math.max(1, team.getMemberCount() - 1));
+            if ("FULL".equals(team.getStatus())) {
+                team.setStatus("RECRUITING");
+            }
+            teamMapper.updateById(team);
         }
-        teamMapper.updateById(team);
     }
 
     @Override

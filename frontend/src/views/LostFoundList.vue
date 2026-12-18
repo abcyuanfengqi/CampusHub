@@ -9,6 +9,7 @@
       <el-input v-model="keyword" placeholder="搜索物品" clearable style="width: 220px" @keyup.enter="reload" @clear="reload">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
+          <el-input v-model="locationFilter" placeholder="按地点筛选（如：图书馆）" clearable style="width: 210px" @keyup.enter="reload" @clear="reload" />
       <div class="filter-pills">
         <span class="pill" :class="{ active: type === '' }" @click="setType('')">全部</span>
         <span class="pill" :class="{ active: type === 'LOST' }" @click="setType('LOST')">遗失</span>
@@ -41,6 +42,7 @@
               <el-button size="small" @click="openDetail(l)">查看详情</el-button>
               <el-button v-if="l.status === 'PENDING' && l.publisherId !== userStore.user.id" size="small" type="success" @click="claim(l)">认领</el-button>
               <el-button v-if="['PENDING', 'CLAIMED'].includes(l.status) && (l.publisherId === userStore.user.id || userStore.isAdmin)" size="small" type="warning" plain @click="resolve(l)">结案</el-button>
+              <el-button v-if="l.status === 'CLAIMED' && (l.publisherId === userStore.user.id || userStore.isAdmin)" size="small" type="danger" plain @click="rejectClaim(l)">驳回认领</el-button>
             </div>
           </div>
         </div>
@@ -80,6 +82,7 @@
         <div class="drawer-actions">
           <el-button v-if="detail.status === 'PENDING' && detail.publisherId !== userStore.user.id" type="success" @click="claim(detail)">认领</el-button>
           <el-button v-if="['PENDING', 'CLAIMED'].includes(detail.status) && (detail.publisherId === userStore.user.id || userStore.isAdmin)" type="warning" plain @click="resolve(detail)">结案</el-button>
+          <el-button v-if="detail.status === 'CLAIMED' && (detail.publisherId === userStore.user.id || userStore.isAdmin)" type="danger" plain @click="rejectClaim(detail)">驳回认领</el-button>
           <el-button :type="favorited ? 'warning' : 'default'" plain @click="toggleFav">
             <el-icon style="margin-right: 4px"><component :is="favorited ? 'StarFilled' : 'Star'" /></el-icon>{{ favorited ? '已收藏' : '收藏' }}
           </el-button>
@@ -115,7 +118,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, Location, Calendar } from '@element-plus/icons-vue'
-import { getLostFounds, publishLostFound, claimLostFound, resolveLostFound } from '../api/modules'
+import { getLostFounds, publishLostFound, claimLostFound, resolveLostFound, rejectClaimLostFound } from '../api/modules'
 import { getUser } from '../api/user'
 import { toggleFavorite, checkFavorite } from '../api/favorite'
 import { useUserStore } from '../stores/user'
@@ -129,6 +132,7 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(9)
 const keyword = ref('')
+const locationFilter = ref('')
 const type = ref('')
 const loading = ref(false)
 
@@ -146,7 +150,7 @@ const firstImage = (val) => parseImages(val)[0] || ''
 const load = async () => {
   loading.value = true
   try {
-    const res = await getLostFounds({ page: page.value, size: size.value, keyword: keyword.value || undefined, type: type.value || undefined })
+    const res = await getLostFounds({ page: page.value, size: size.value, keyword: keyword.value || undefined, type: type.value || undefined, location: locationFilter.value || undefined })
     list.value = res.data.records || []
     total.value = res.data.total || 0
   } finally {
@@ -177,6 +181,13 @@ const claim = async (l) => {
   drawer.value = false
   load()
 }
+const rejectClaim = async (row) => {
+  await ElMessageBox.confirm('确定驳回该认领申请吗？记录将回到待认领状态。', '驳回认领', { type: 'warning' })
+  await rejectClaimLostFound(row.id)
+  ElMessage.success('已驳回认领')
+  reload()
+}
+
 const resolve = async (l) => {
   await ElMessageBox.confirm('确认该失物招领已处理完毕并结案？', '提示', { type: 'warning' })
   await resolveLostFound(l.id)

@@ -23,6 +23,8 @@ public interface ActivityService {
     Map<String, Object> generateCheckinCode(Long activityId);
     /** 签到核销（必须校验签到码） */
     Map<String, Object> checkIn(Long activityId, String code);
+    /** 组织者手动签到核销（无需签到码，记录 checkinMethod=MANUAL） */
+    Map<String, Object> manualCheckin(Long activityId, Long userId);
     /** 报名/签到名单（组织者或管理员） */
     List<Map<String, Object>> registrations(Long activityId);
     List<ActivityRegistration> myRegistrations(Long userId);

@@ -9,6 +9,8 @@ import com.campushub.modules.secondhand.service.impl.SecondhandServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+
 /**
  * 二手闲置接口（M6）
  */
@@ -36,8 +38,10 @@ public class SecondhandController {
     public Result<Page<SecondhandItem>> page(@RequestParam(defaultValue = "1") int page,
                                              @RequestParam(defaultValue = "10") int size,
                                              @RequestParam(required = false) String keyword,
-                                             @RequestParam(required = false) String category) {
-        return Result.success(secondhandService.page(page, size, keyword, category));
+                                             @RequestParam(required = false) String category,
+                                             @RequestParam(required = false) BigDecimal minPrice,
+                                             @RequestParam(required = false) BigDecimal maxPrice) {
+        return Result.success(secondhandService.page(page, size, keyword, category, minPrice, maxPrice));
     }
 
     /** 我发布的（放在 /{id} 之前） */

@@ -14,7 +14,9 @@ public interface CompetitionService {
     Competition getCompetition(Long id);
     CompetitionTeam createTeam(Long competitionId, String name, String description, int maxMembers);
     List<CompetitionTeam> teams(Long competitionId);
-    void joinTeam(Long teamId);
+    void applyTeam(Long teamId);                 // 申请加入队伍（PENDING，待队长审批）
+    void approveTeamMember(Long teamId, Long memberId, boolean pass); // 队长审批入队申请
+    Competition updateProgress(Long id, String progress); // 更新竞赛进度
     void leaveTeam(Long teamId);
     void disbandTeam(Long teamId);
     void kickMember(Long teamId, Long memberId);
