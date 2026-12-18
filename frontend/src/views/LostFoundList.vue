@@ -116,9 +116,10 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, Location, Calendar } from '@element-plus/icons-vue'
-import { getLostFounds, publishLostFound, claimLostFound, resolveLostFound, rejectClaimLostFound } from '../api/modules'
+import { getLostFounds, getLostFound, publishLostFound, claimLostFound, resolveLostFound, rejectClaimLostFound } from '../api/modules'
 import { getUser } from '../api/user'
 import { toggleFavorite, checkFavorite } from '../api/favorite'
 import { useUserStore } from '../stores/user'
@@ -126,6 +127,8 @@ import { LOSTFOUND_STATUS, statusOf, imgUrl, parseImages, formatDate } from '../
 import CoverBox from '../components/CoverBox.vue'
 import ImageUpload from '../components/ImageUpload.vue'
 
+const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 const list = ref([])
 const total = ref(0)
@@ -185,7 +188,14 @@ const rejectClaim = async (row) => {
   await ElMessageBox.confirm('确定驳回该认领申请吗？记录将回到待认领状态。', '驳回认领', { type: 'warning' })
   await rejectClaimLostFound(row.id)
   ElMessage.success('已驳回认领')
-  reload()
+  await load()
+  // 抽屉还开着时同步刷新状态，避免仍显示“已认领/驳回认领”按钮
+  if (drawer.value && detail.value?.id === row.id) {
+    try {
+      const d = await getLostFound(row.id)
+      if (d.data) { detail.value = d.data; detailImages.value = parseImages(d.data.images) }
+    } catch (e) { /* ignore */ }
+  }
 }
 
 const resolve = async (l) => {
@@ -214,7 +224,21 @@ const submitCreate = async () => {
   reload()
 }
 
-onMounted(load)
+onMounted(async () => {
+  if (route.query.keyword) keyword.value = String(route.query.keyword)
+  await load()
+  if (route.query.create === '1') {
+    openCreate()
+    const q = { ...route.query }; delete q.create
+    router.replace({ path: '/lostfound', query: q })
+  }
+  if (route.query.open) {
+    try {
+      const res = await getLostFound(Number(route.query.open))
+      if (res.data) openDetail(res.data)
+    } catch (e) { /* 记录不存在时忽略 */ }
+  }
+})
 </script>
 
 <style scoped>

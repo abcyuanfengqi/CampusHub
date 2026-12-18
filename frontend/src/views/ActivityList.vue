@@ -2,7 +2,7 @@
   <div>
     <div class="head-row">
       <h2 class="page-title" style="margin: 0">活动</h2>
-      <el-button type="primary" :icon="Plus" @click="openCreate">发布活动</el-button>
+      <el-button v-if="canCreate" type="primary" :icon="Plus" @click="openCreate">发布活动</el-button>
     </div>
 
     <div class="toolbar" style="margin-top: 16px">
@@ -42,7 +42,9 @@
               <div class="act-meta"><el-icon><Clock /></el-icon>{{ formatTime(a.startTime) }}</div>
               <el-progress :percentage="participantsPct(a)" :stroke-width="5" :show-text="false" color="#2563eb" style="margin-top: 10px" />
               <div class="act-actions" @click.stop>
-                <el-button v-if="a.status === 'REGISTERING'" size="small" type="primary" @click="register(a)">立即报名</el-button>
+                <el-button v-if="a.status === 'REGISTERING' && a.organizerId !== userStore.user.id && !myRegMap[a.id]" size="small" type="primary" @click="register(a)">立即报名</el-button>
+                <el-button v-else-if="a.status === 'REGISTERING' && myRegMap[a.id] === 'REGISTERED'" size="small" type="success" plain disabled>已报名</el-button>
+                <el-button v-else-if="myRegMap[a.id] === 'CHECKED_IN'" size="small" type="success" plain disabled>已签到</el-button>
                 <el-button v-if="a.status === 'IN_PROGRESS'" size="small" type="success" plain @click="router.push(`/activity/${a.id}`)">去签到</el-button>
                 <el-button size="small" @click="router.push(`/activity/${a.id}`)">查看详情</el-button>
               </div>
@@ -91,17 +93,23 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, Search, Location, Clock, ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
-import { getActivities, createActivity, registerActivity } from '../api/activity'
+import { getActivities, createActivity, registerActivity, myRegistrations } from '../api/activity'
+import { useUserStore } from '../stores/user'
 import { ACTIVITY_STATUS, statusOf, formatTime } from '../utils/format'
 import CoverBox from '../components/CoverBox.vue'
 import ImageUpload from '../components/ImageUpload.vue'
 
+const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
+const canCreate = computed(() => userStore.isAdmin || userStore.isLeader)
 const list = ref([])
+const calendarEvents = ref([])
+const myRegMap = ref({})
 const total = ref(0)
 const page = ref(1)
 const size = ref(9)
@@ -125,7 +133,22 @@ const load = async () => {
     loading.value = false
   }
 }
-const reload = () => { page.value = 1; load() }
+const loadCalendar = async () => {
+  try {
+    const res = await getActivities({ page: 1, size: 200, keyword: keyword.value || undefined, status: status.value || undefined })
+    calendarEvents.value = res.data.records || []
+  } catch (e) { calendarEvents.value = [] }
+}
+const loadMyRegs = async () => {
+  try {
+    const res = await myRegistrations()
+    const map = {}
+    ;(res.data || []).forEach(r => { if (r.status !== 'CANCELLED') map[r.activityId] = r.status })
+    myRegMap.value = map
+  } catch (e) { /* 未登录等场景忽略 */ }
+}
+const reload = () => { page.value = 1; load(); if (viewMode.value === 'calendar') loadCalendar() }
+watch(viewMode, (v) => { if (v === 'calendar') loadCalendar() })
 const setStatus = (s) => { status.value = s; reload() }
 const onPageChange = (p) => { page.value = p; load() }
 
@@ -142,7 +165,7 @@ const calendarCells = computed(() => {
   const cells = []
   for (let i = 0; i < startOffset; i++) cells.push({ day: '', inMonth: false, events: [] })
   for (let d = 1; d <= daysInMonth; d++) {
-    const events = list.value.filter(a => {
+    const events = calendarEvents.value.filter(a => {
       if (!a.startTime) return false
       const s = String(a.startTime).slice(0, 10)
       return s === `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
@@ -162,6 +185,7 @@ const register = async (a) => {
   await registerActivity(a.id)
   ElMessage.success('报名成功，可在消息中心查看通知')
   load()
+  loadMyRegs()
 }
 
 const openCreate = () => {
@@ -170,13 +194,23 @@ const openCreate = () => {
 }
 const submitCreate = async () => {
   if (!form.title.trim()) { ElMessage.warning('请填写活动标题'); return }
-  await createActivity({ ...form })
-  ElMessage.success('创建成功（草稿状态），可在活动详情页发布')
+  if (form.startTime && form.endTime && form.startTime >= form.endTime) { ElMessage.warning('结束时间必须晚于开始时间'); return }
+  const res = await createActivity({ ...form })
   showCreate.value = false
-  reload()
+  ElMessage.success('创建成功（草稿），已进入详情页，请点击“发布活动”')
+  router.push(`/activity/${res.data.id}`)
 }
 
-onMounted(load)
+onMounted(async () => {
+  if (route.query.keyword) keyword.value = String(route.query.keyword)
+  await load()
+  loadMyRegs()
+  if (route.query.create === '1' && canCreate.value) {
+    openCreate()
+    const q = { ...route.query }; delete q.create
+    router.replace({ path: '/activity', query: q })
+  }
+})
 </script>
 
 <style scoped>

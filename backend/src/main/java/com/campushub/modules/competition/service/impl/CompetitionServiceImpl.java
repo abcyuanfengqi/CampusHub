@@ -200,6 +200,7 @@ public class CompetitionServiceImpl implements CompetitionService {
         // 通知队长有新申请（复用 TEAM_JOIN_EVENT，消息文案为“新成员申请”）
         Map<String, Object> payload = new HashMap<>();
         payload.put("teamId", teamId);
+        payload.put("competitionId", team.getCompetitionId());
         payload.put("teamName", team.getName());
         payload.put("leaderId", team.getLeaderId());
         payload.put("memberName", UserContext.getUsername());
@@ -227,6 +228,17 @@ public class CompetitionServiceImpl implements CompetitionService {
         if (!pass) {
             member.setStatus("REJECTED");
             memberMapper.updateById(member);
+            // 驳回也要通知申请人（原实现直接 return，申请人永远收不到结果）
+            Map<String, Object> rejectPayload = new HashMap<>();
+            rejectPayload.put("teamId", teamId);
+            rejectPayload.put("competitionId", team.getCompetitionId());
+            rejectPayload.put("teamName", team.getName());
+            rejectPayload.put("leaderId", team.getLeaderId());
+            rejectPayload.put("memberId", memberId);
+            rejectPayload.put("userId", member.getUserId());
+            rejectPayload.put("memberName", UserContext.getUsername());
+            rejectPayload.put("result", "REJECTED");
+            eventPublisher.publish("TEAM_JOIN_EVENT", team.getLeaderId(), rejectPayload);
             return;
         }
         Competition c = getCompetition(team.getCompetitionId());
@@ -254,6 +266,7 @@ public class CompetitionServiceImpl implements CompetitionService {
         }
         Map<String, Object> payload = new HashMap<>();
         payload.put("teamId", teamId);
+        payload.put("competitionId", team.getCompetitionId());
         payload.put("teamName", team.getName());
         payload.put("leaderId", team.getLeaderId());
         payload.put("memberId", memberId);
@@ -363,11 +376,16 @@ public class CompetitionServiceImpl implements CompetitionService {
                 new LambdaQueryWrapper<TeamMember>().eq(TeamMember::getUserId, userId));
         return members.stream().map(m -> {
             CompetitionTeam team = teamMapper.selectById(m.getTeamId());
+            Competition comp = (team != null && team.getCompetitionId() != null)
+                    ? competitionMapper.selectById(team.getCompetitionId()) : null;
             Map<String, Object> map = new HashMap<>();
             map.put("teamId", m.getTeamId());
             map.put("teamName", team != null ? team.getName() : "已删除");
             map.put("competitionId", team != null ? team.getCompetitionId() : null);
+            map.put("competitionName", comp != null ? comp.getName() : "已删除");
             map.put("role", m.getRole());
+            // 历史数据 status 为空按 APPROVED 处理；前端据此区分“申请审批中/已入队”
+            map.put("status", m.getStatus() == null ? "APPROVED" : m.getStatus());
             map.put("joinTime", m.getJoinTime());
             return map;
         }).toList();

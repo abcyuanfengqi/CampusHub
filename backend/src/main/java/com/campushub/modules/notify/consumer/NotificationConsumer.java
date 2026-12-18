@@ -73,17 +73,38 @@ public class NotificationConsumer {
                             "CLUB_APPROVAL", event.getLong("clubId"));
                 }
                 case "CLUB_JOIN_EVENT" -> {
-                    Long userId = event.getLong("userId");
                     String result = (String) p.get("result");
-                    notifyService.send(userId, "入社申请结果",
-                            "您申请加入的社团《" + p.get("clubName") + "》" + ("APPROVED".equals(result) ? "已通过，欢迎加入" : "未通过，可完善申请理由后再次申请"),
-                            "CLUB_JOIN", event.getLong("clubId"));
+                    Long clubId = event.getLong("clubId");
+                    if ("PENDING".equals(result)) {
+                        // 新申请：通知社长去审批
+                        notifyService.send(event.getLong("leaderId"), "入社申请",
+                                "同学 " + p.get("applicantName") + " 申请加入社团《" + p.get("clubName") + "》，请及时审批",
+                                "CLUB_JOIN", clubId);
+                    } else {
+                        // 审批结果：通知申请人
+                        Long userId = event.getLong("userId");
+                        notifyService.send(userId, "入社申请结果",
+                                "您申请加入的社团《" + p.get("clubName") + "》" + ("APPROVED".equals(result) ? "已通过，欢迎加入" : "未通过，可完善申请理由后再次申请"),
+                                "CLUB_JOIN", clubId);
+                    }
                 }
                 case "TEAM_JOIN_EVENT" -> {
-                    Long leaderId = event.getLong("leaderId");
-                    notifyService.send(leaderId, "组队新成员",
-                            "队员 " + p.get("memberName") + " 加入了您的队伍《" + p.get("teamName") + "》",
-                            "TEAM", event.getLong("teamId"));
+                    String result = p.get("result") == null ? "PENDING" : p.get("result").toString();
+                    // refId 优先用 competitionId，前端可直接跳到竞赛详情页处理/查看队伍
+                    Long refId = event.getLong("competitionId") != null ? event.getLong("competitionId") : event.getLong("teamId");
+                    if ("APPROVED".equals(result)) {
+                        notifyService.send(event.getLong("userId"), "入队申请已通过",
+                                "您申请加入的队伍《" + p.get("teamName") + "》已通过审批，欢迎加入",
+                                "TEAM", refId);
+                    } else if ("REJECTED".equals(result)) {
+                        notifyService.send(event.getLong("userId"), "入队申请未通过",
+                                "您申请加入的队伍《" + p.get("teamName") + "》未通过审批，可尝试申请其他队伍",
+                                "TEAM", refId);
+                    } else {
+                        notifyService.send(event.getLong("leaderId"), "组队新申请",
+                                "队员 " + p.get("memberName") + " 申请加入您的队伍《" + p.get("teamName") + "》，请及时审批",
+                                "TEAM", refId);
+                    }
                 }
                 case "TRADE_EVENT" -> {
                     notifyService.send(event.getLong("sellerId"), "二手成交",

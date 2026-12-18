@@ -15,7 +15,7 @@
         <span class="pill" :class="{ active: category === '' }" @click="setCategory('')">全部</span>
         <span class="pill" v-for="c in categories" :key="c" :class="{ active: category === c }" @click="setCategory(c)">{{ c }}</span>
       </div>
-      <el-select v-model="sort" style="width: 150px; margin-left: auto" size="small">
+      <el-select v-model="sort" style="width: 150px; margin-left: auto" size="small" @change="reload">
         <el-option label="最新发布" value="latest" />
         <el-option label="价格从低到高" value="priceAsc" />
         <el-option label="价格从高到低" value="priceDesc" />
@@ -136,9 +136,10 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, EditPen } from '@element-plus/icons-vue'
-import { getItems, publishItem, updateItem, reserveItem, cancelReserveItem, sellItem, offShelfItem } from '../api/modules'
+import { getItems, getItem, publishItem, updateItem, reserveItem, cancelReserveItem, sellItem, offShelfItem } from '../api/modules'
 import { getUser } from '../api/user'
 import { toggleFavorite, checkFavorite } from '../api/favorite'
 import { getComments, addComment } from '../api/comment'
@@ -147,6 +148,8 @@ import { SECONDHAND_STATUS, statusOf, imgUrl, parseImages } from '../utils/forma
 import CoverBox from '../components/CoverBox.vue'
 import ImageUpload from '../components/ImageUpload.vue'
 
+const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 const list = ref([])
 const total = ref(0)
@@ -173,12 +176,8 @@ const showForm = ref(false)
 const editId = ref(null)
 const form = reactive({ title: '', price: 0, category: '教材', conditionLevel: '九成新', description: '', images: '' })
 
-const sortedList = computed(() => {
-  const arr = [...list.value]
-  if (sort.value === 'priceAsc') arr.sort((a, b) => a.price - b.price)
-  if (sort.value === 'priceDesc') arr.sort((a, b) => b.price - a.price)
-  return arr
-})
+// 排序交给后端完成，翻页后价格排序仍然正确
+const sortedList = computed(() => list.value)
 
 const isSeller = computed(() => detail.value && detail.value.sellerId === userStore.user.id)
 const firstImage = (val) => parseImages(val)[0] || ''
@@ -186,7 +185,7 @@ const firstImage = (val) => parseImages(val)[0] || ''
 const load = async () => {
   loading.value = true
   try {
-    const res = await getItems({ page: page.value, size: size.value, keyword: keyword.value || undefined, category: category.value || undefined, minPrice: minPrice.value || undefined, maxPrice: maxPrice.value || undefined })
+    const res = await getItems({ page: page.value, size: size.value, keyword: keyword.value || undefined, category: category.value || undefined, minPrice: minPrice.value || undefined, maxPrice: maxPrice.value || undefined, sort: sort.value || undefined })
     list.value = res.data.records || []
     total.value = res.data.total || 0
   } finally {
@@ -219,9 +218,11 @@ const openDetail = async (item) => {
 
 const refreshDetail = async () => {
   if (!detail.value) return
-  const res = await getItems({ page: 1, size: 50 })
-  const fresh = (res.data.records || []).find(x => x.id === detail.value.id)
-  if (fresh) { detail.value = fresh; detailImages.value = parseImages(fresh.images) }
+  try {
+    // 原来拉前 50 条里找，商品多了会找不到导致抽屉状态不刷新
+    const res = await getItem(detail.value.id)
+    if (res.data) { detail.value = res.data; detailImages.value = parseImages(res.data.images) }
+  } catch (e) { /* ignore */ }
   load()
 }
 
@@ -291,7 +292,21 @@ const submitForm = async () => {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  if (route.query.keyword) keyword.value = String(route.query.keyword)
+  await load()
+  if (route.query.create === '1') {
+    openCreate()
+    const q = { ...route.query }; delete q.create
+    router.replace({ path: '/secondhand', query: q })
+  }
+  if (route.query.open) {
+    try {
+      const res = await getItem(Number(route.query.open))
+      if (res.data) openDetail(res.data)
+    } catch (e) { /* 商品不存在或已删除时忽略 */ }
+  }
+})
 </script>
 
 <style scoped>

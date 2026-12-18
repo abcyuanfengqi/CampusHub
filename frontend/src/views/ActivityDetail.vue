@@ -20,6 +20,7 @@
         <div class="detail-actions">
           <!-- 组织者 / 管理员 -->
           <template v-if="isOrganizer">
+            <el-button v-if="!['FINISHED', 'CANCELLED'].includes(activity.status)" :icon="EditPen" @click="openEdit">编辑活动</el-button>
             <el-button v-if="activity.status === 'DRAFT'" type="primary" @click="doAction(publishActivity, '已发布')">发布活动</el-button>
             <el-button v-if="activity.status === 'PUBLISHED'" type="primary" @click="doAction(openActivity, '已开放报名')">开放报名</el-button>
             <el-button v-if="['REGISTERING', 'IN_PROGRESS'].includes(activity.status)" type="success" plain @click="genCode">生成签到码</el-button>
@@ -103,6 +104,23 @@
       <el-empty v-else description="还没有评论，来抢沙发" :image-size="60" />
     </div>
 
+    <!-- 编辑活动（组织者） -->
+    <el-dialog v-model="showEdit" title="编辑活动" width="560px">
+      <el-form :model="editForm" label-width="90px">
+        <el-form-item label="标题" required><el-input v-model="editForm.title" placeholder="活动标题" /></el-form-item>
+        <el-form-item label="封面图"><ImageUpload v-model="editForm.coverImage" :limit="1" /></el-form-item>
+        <el-form-item label="地点"><el-input v-model="editForm.location" placeholder="活动地点" /></el-form-item>
+        <el-form-item label="开始时间"><el-date-picker v-model="editForm.startTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" style="width: 100%" /></el-form-item>
+        <el-form-item label="结束时间"><el-date-picker v-model="editForm.endTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" style="width: 100%" /></el-form-item>
+        <el-form-item label="人数上限"><el-input-number v-model="editForm.maxParticipants" :min="1" /></el-form-item>
+        <el-form-item label="详情"><el-input v-model="editForm.description" type="textarea" :rows="3" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showEdit = false">取消</el-button>
+        <el-button type="primary" @click="saveEdit">保存</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 签到对话框 -->
     <el-dialog v-model="showCheckin" title="活动签到" width="420px">
       <p class="muted" style="margin: 0 0 14px">请输入组织者现场公布的 6 位签到码完成核销。</p>
@@ -116,12 +134,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, Clock, Location, User } from '@element-plus/icons-vue'
+import { ArrowLeft, Clock, Location, User, EditPen } from '@element-plus/icons-vue'
 import {
-  getActivity, publishActivity, openActivity, finishActivity, cancelActivity,
+  getActivity, updateActivity, publishActivity, openActivity, finishActivity, cancelActivity,
   registerActivity, cancelRegister, checkinActivity, generateCheckinCode, manualCheckin,
   getActivityRegistrations, myRegistrations
 } from '../api/activity'
@@ -130,6 +148,7 @@ import { getComments, addComment, deleteComment } from '../api/comment'
 import { useUserStore } from '../stores/user'
 import { ACTIVITY_STATUS, statusOf, formatTime, imgUrl } from '../utils/format'
 import CoverBox from '../components/CoverBox.vue'
+import ImageUpload from '../components/ImageUpload.vue'
 
 const route = useRoute()
 const userStore = useUserStore()
@@ -143,6 +162,8 @@ const commentText = ref('')
 const checkinCode = ref({})
 const showCheckin = ref(false)
 const codeInput = ref('')
+const showEdit = ref(false)
+const editForm = reactive({ title: '', location: '', startTime: '', endTime: '', maxParticipants: 30, description: '', coverImage: '' })
 
 const pct = computed(() => activity.value.maxParticipants
   ? Math.min(100, Math.round((activity.value.currentParticipants || 0) / activity.value.maxParticipants * 100))
@@ -207,6 +228,23 @@ const genCode = async () => {
   const res = await generateCheckinCode(activity.value.id)
   checkinCode.value = res.data
   ElMessage.success('签到码已生成')
+}
+
+const openEdit = () => {
+  Object.assign(editForm, {
+    title: activity.value.title || '', location: activity.value.location || '',
+    startTime: activity.value.startTime || '', endTime: activity.value.endTime || '',
+    maxParticipants: activity.value.maxParticipants || 30,
+    description: activity.value.description || '', coverImage: activity.value.coverImage || ''
+  })
+  showEdit.value = true
+}
+const saveEdit = async () => {
+  if (!editForm.title.trim()) { ElMessage.warning('请填写活动标题'); return }
+  await updateActivity({ id: activity.value.id, ...editForm })
+  ElMessage.success('活动已更新')
+  showEdit.value = false
+  load()
 }
 
 const openCheckin = () => {

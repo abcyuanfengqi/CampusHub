@@ -104,7 +104,7 @@ public class SecondhandServiceImpl {
     }
 
     public Page<SecondhandItem> page(int page, int size, String keyword, String category,
-                                     BigDecimal minPrice, BigDecimal maxPrice) {
+                                     BigDecimal minPrice, BigDecimal maxPrice, String sort) {
         if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
             throw new BusinessException("最低价不能高于最高价");
         }
@@ -123,7 +123,14 @@ public class SecondhandServiceImpl {
         if (maxPrice != null) {
             qw.le(SecondhandItem::getPrice, maxPrice);
         }
-        qw.orderByDesc(SecondhandItem::getCreateTime);
+        // 排序在数据库完成，保证跨页排序正确（latest 默认最新发布）
+        if ("priceAsc".equalsIgnoreCase(sort)) {
+            qw.orderByAsc(SecondhandItem::getPrice).orderByDesc(SecondhandItem::getCreateTime);
+        } else if ("priceDesc".equalsIgnoreCase(sort)) {
+            qw.orderByDesc(SecondhandItem::getPrice).orderByDesc(SecondhandItem::getCreateTime);
+        } else {
+            qw.orderByDesc(SecondhandItem::getCreateTime);
+        }
         return itemMapper.selectPage(new Page<>(page, size), qw);
     }
 

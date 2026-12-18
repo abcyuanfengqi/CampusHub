@@ -69,13 +69,14 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, Search, School, Clock } from '@element-plus/icons-vue'
 import { getCompetitions, createCompetition } from '../api/competition'
 import { useUserStore } from '../stores/user'
 import { COMPETITION_STATUS, LEVEL_TEXT, statusOf, formatDate } from '../utils/format'
 
+const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
@@ -113,13 +114,16 @@ const openCreate = () => {
 }
 const submitCreate = async () => {
   if (!form.name.trim()) { ElMessage.warning('请填写竞赛名称'); return }
-  await createCompetition({ ...form })
-  ElMessage.success('发布成功')
+  const res = await createCompetition({ ...form })
+  ElMessage.success('发布成功，已进入竞赛详情页')
   showCreate.value = false
-  reload()
+  router.push(`/competition/${res.data.id}`)
 }
 
-onMounted(load)
+onMounted(() => {
+  if (route.query.keyword) keyword.value = String(route.query.keyword)
+  load()
+})
 </script>
 
 <style scoped>

@@ -10,10 +10,7 @@
         <div class="welcome-sub">{{ today }} · 欢迎回到 CampusHub 校园服务中心</div>
       </div>
       <div class="quick-actions">
-        <el-button type="primary" :icon="Plus" @click="router.push('/activity')">发布活动</el-button>
-        <el-button :icon="Plus" @click="router.push('/secondhand')">发布闲置</el-button>
-        <el-button :icon="Plus" @click="router.push('/lostfound')">发布失物</el-button>
-        <el-button :icon="Plus" @click="router.push('/club')">创建社团</el-button>
+        <el-button v-for="q in quickActions" :key="q.label" :type="q.primary ? 'primary' : 'default'" :icon="Plus" @click="router.push(q.to)">{{ q.label }}</el-button>
       </div>
     </div>
 
@@ -79,7 +76,7 @@
             <el-link type="primary" :underline="false" @click="router.push('/secondhand')">查看全部</el-link>
           </div>
           <div v-if="latestItems.length" class="goods-grid">
-            <div class="goods-item hover-card" v-for="it in latestItems" :key="it.id" @click="router.push('/secondhand')">
+            <div class="goods-item hover-card" v-for="it in latestItems" :key="it.id" @click="router.push({ path: '/secondhand', query: { open: it.id } })">
               <CoverBox :src="firstImage(it.images)" icon="ShoppingCart" :height="96" bg="var(--success-soft)" />
               <div class="goods-title ellipsis">{{ it.title }}</div>
               <div class="goods-price num">¥ {{ it.price }}</div>
@@ -97,7 +94,7 @@
             <el-link type="primary" :underline="false" @click="router.push('/notify')">更多</el-link>
           </div>
           <div v-if="announcements.length" class="ann-list">
-            <div class="ann-item" v-for="a in announcements" :key="a.id">
+            <div class="ann-item clickable" v-for="a in announcements" :key="a.id" @click="showAnn(a)">
               <div class="ann-title ellipsis">{{ a.title }}</div>
               <div class="ann-time">{{ formatTime(a.createTime) }}</div>
             </div>
@@ -113,7 +110,7 @@
           <div v-if="myRegs.length" class="todo-list">
             <div class="todo-item" v-for="r in myRegs" :key="r.id" @click="router.push(`/activity/${r.activityId}`)">
               <span class="dot" :style="{ background: regDot(r.status) }"></span>
-              <span class="todo-text ellipsis">活动 #{{ r.activityId }} · {{ r.status === 'CHECKED_IN' ? '已签到' : r.status === 'CANCELLED' ? '已取消' : '已报名' }}</span>
+              <span class="todo-text ellipsis">{{ r.activityTitle || ('活动 #' + r.activityId) }} · {{ r.status === 'CHECKED_IN' ? '已签到' : r.status === 'CANCELLED' ? '已取消' : '已报名' }}</span>
               <span class="todo-time">{{ formatTime(r.registerTime).slice(5, 16) }}</span>
             </div>
           </div>
@@ -126,7 +123,7 @@
             <el-link type="primary" :underline="false" @click="router.push('/lostfound')">更多</el-link>
           </div>
           <div v-if="urgentLost.length" class="lost-list">
-            <div class="lost-item" v-for="l in urgentLost" :key="l.id" @click="router.push('/lostfound')">
+            <div class="lost-item" v-for="l in urgentLost" :key="l.id" @click="router.push({ path: '/lostfound', query: { open: l.id } })">
               <el-tag size="small" :type="l.type === 'LOST' ? 'danger' : 'success'" effect="light">{{ l.type === 'LOST' ? '遗失' : '拾获' }}</el-tag>
               <span class="ellipsis">{{ l.title }}</span>
               <span class="muted-light fs-12">{{ l.location }}</span>
@@ -136,6 +133,12 @@
         </div>
       </div>
     </div>
+
+    <!-- 公告详情（原来看不到正文，只能跳到消息中心） -->
+    <el-dialog v-model="annVisible" :title="annDetail.title || '公告详情'" width="560px">
+      <div class="muted fs-12" style="margin-bottom: 10px">{{ formatTime(annDetail.createTime) }}</div>
+      <div style="line-height: 1.9; white-space: pre-wrap; color: var(--text-main)">{{ annDetail.content }}</div>
+    </el-dialog>
   </div>
 </template>
 
@@ -146,7 +149,7 @@ import { Plus, Location, Clock } from '@element-plus/icons-vue'
 import { useUserStore } from '../stores/user'
 import { useNotifyStore } from '../stores/notify'
 import { getClubs } from '../api/club'
-import { getActivities, myRegistrations } from '../api/activity'
+import { getActivities, myRegistrations, getActivity } from '../api/activity'
 import { getItems, getLostFounds, getAnnouncements } from '../api/modules'
 import { imgUrl, parseImages, formatTime } from '../utils/format'
 import CoverBox from '../components/CoverBox.vue'
@@ -156,6 +159,8 @@ const userStore = useUserStore()
 const notifyStore = useNotifyStore()
 
 const stats = ref({ club: 0, activity: 0, secondhand: 0, lostfound: 0 })
+const annVisible = ref(false)
+const annDetail = ref({})
 const hotActivities = ref([])
 const recommendClubs = ref([])
 const latestItems = ref([])
@@ -171,6 +176,20 @@ const statCards = computed(() => [
   { label: '二手商品', value: stats.value.secondhand, icon: 'ShoppingCart', path: '/secondhand', bg: 'var(--success-soft)', color: 'var(--success)' },
   { label: '失物招领', value: stats.value.lostfound, icon: 'Search', path: '/lostfound', bg: 'var(--warning-soft)', color: 'var(--warning)' }
 ])
+
+// 快捷操作按角色展示：普通学生不显示“发布活动”（后端也不允许学生创建活动）；点击直接打开发布弹窗
+const quickActions = computed(() => {
+  const acts = []
+  if (userStore.isAdmin || userStore.isLeader) {
+    acts.push({ label: '发布活动', to: { path: '/activity', query: { create: 1 } } })
+  }
+  acts.push({ label: '发布闲置', to: { path: '/secondhand', query: { create: 1 } } })
+  acts.push({ label: '发布失物', to: { path: '/lostfound', query: { create: 1 } } })
+  acts.push({ label: '创建社团', to: { path: '/club', query: { create: 1 } } })
+  return acts.map((a, i) => ({ ...a, primary: i === 0 }))
+})
+
+const showAnn = (a) => { annDetail.value = a; annVisible.value = true }
 
 const firstImage = (val) => parseImages(val)[0] || ''
 const regDot = (s) => ({ CHECKED_IN: 'var(--success)', CANCELLED: 'var(--text-muted)' }[s] || 'var(--brand)')
@@ -200,7 +219,16 @@ onMounted(async () => {
     recommendClubs.value = (clubs.data.records || []).filter(x => x.status === 'APPROVED').slice(0, 3)
     latestItems.value = items.data.records || []
     announcements.value = ann.data || []
-    myRegs.value = (regs.data || []).slice(0, 4)
+    // 报名记录补活动标题（原来只显示“活动 #id”）
+    const rawRegs = (regs.data || []).slice(0, 4)
+    myRegs.value = await Promise.all(rawRegs.map(async r => {
+      try {
+        const d = await getActivity(r.activityId)
+        return { ...r, activityTitle: d.data?.title || `活动 #${r.activityId}` }
+      } catch (e) {
+        return { ...r, activityTitle: `活动 #${r.activityId}` }
+      }
+    }))
     urgentLost.value = lost.data.records || []
   } catch (e) {
     // 首页局部数据失败不阻塞页面
@@ -257,6 +285,8 @@ onMounted(async () => {
 .ann-list, .todo-list, .lost-list { display: flex; flex-direction: column; }
 .ann-item { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .ann-item:last-child { border-bottom: none; }
+.ann-item.clickable { cursor: pointer; }
+.ann-item.clickable:hover .ann-title { color: var(--brand); }
 .ann-title { font-size: 13px; font-weight: 500; }
 .ann-time { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
 .todo-item { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px dashed var(--border); cursor: pointer; font-size: 13px; }

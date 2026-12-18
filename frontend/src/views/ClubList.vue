@@ -49,7 +49,9 @@
           <p class="club-desc clamp-2">{{ club.description || '这个社团还没有填写简介' }}</p>
           <div class="club-actions" @click.stop>
             <el-button size="small" type="primary" plain @click="router.push(`/club/${club.id}`)">查看详情</el-button>
-            <el-button v-if="club.status === 'APPROVED'" size="small" type="primary" @click="openJoin(club)">申请加入</el-button>
+            <el-button v-if="joinedIds.includes(club.id)" size="small" type="success" plain disabled>已加入</el-button>
+            <el-button v-else-if="joinStatus(club.id) === 'PENDING'" size="small" disabled>申请审批中</el-button>
+            <el-button v-else-if="club.status === 'APPROVED'" size="small" type="primary" @click="openJoin(club)">{{ joinStatus(club.id) === 'REJECTED' ? '重新申请' : '申请加入' }}</el-button>
           </div>
         </div>
       </div>
@@ -100,15 +102,18 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
-import { getClubs, createClub, joinClub } from '../api/club'
+import { getClubs, createClub, joinClub, myClubs, myJoins } from '../api/club'
 import { CLUB_STATUS, statusOf, imgUrl } from '../utils/format'
 import ImageUpload from '../components/ImageUpload.vue'
 
+const route = useRoute()
 const router = useRouter()
 const list = ref([])
+const joinedIds = ref([])
+const joinApplies = ref({})
 const total = ref(0)
 const page = ref(1)
 const size = ref(9)
@@ -125,17 +130,26 @@ const showJoin = ref(false)
 const joinTarget = ref(null)
 const joinReason = ref('')
 
-const sortedList = computed(() => {
-  const arr = [...list.value]
-  if (sort.value === 'recommend') return arr
-  if (sort.value === 'members') arr.sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0))
-  return arr
-})
+// 排序已全部交给后端（原来“成员最多”只排当前页，跨页会失真）
+const sortedList = computed(() => list.value)
+const joinStatus = (clubId) => Object.prototype.hasOwnProperty.call(joinApplies.value, clubId)
+  ? joinApplies.value[clubId] : ''
+
+const loadMine = async () => {
+  try {
+    const [mc, mj] = await Promise.all([myClubs(), myJoins()])
+    joinedIds.value = (mc.data || []).map(c => c.id)
+    const map = {}
+    ;(mj.data || []).forEach(j => { map[j.clubId] = j.status })
+    joinApplies.value = map
+  } catch (e) { /* 单个接口失败不影响列表 */ }
+}
 
 const load = async () => {
   loading.value = true
   try {
-    const res = await getClubs({ page: page.value, size: size.value, keyword: keyword.value || undefined, category: category.value || undefined, sortBy: sort.value === 'recommend' ? 'recommend' : undefined })
+    const sortBy = sort.value === 'members' ? 'hot' : sort.value === 'recommend' ? 'recommend' : undefined
+    const res = await getClubs({ page: page.value, size: size.value, keyword: keyword.value || undefined, category: category.value || undefined, sortBy })
     list.value = res.data.records || []
     total.value = res.data.total || 0
   } finally {
@@ -168,9 +182,19 @@ const submitJoin = async () => {
   ElMessage.success('申请已提交，等待社长审批')
   showJoin.value = false
   load()
+  loadMine()
 }
 
-onMounted(load)
+onMounted(async () => {
+  if (route.query.keyword) keyword.value = String(route.query.keyword)
+  await load()
+  loadMine()
+  if (route.query.create === '1') {
+    openCreate()
+    const q = { ...route.query }; delete q.create
+    router.replace({ path: '/club', query: q })
+  }
+})
 </script>
 
 <style scoped>

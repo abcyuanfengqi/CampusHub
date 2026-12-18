@@ -33,6 +33,8 @@ export const publishAnnouncement = (data) => request.post('/notify/announcement'
 export const getDashboard = (days) => request.get('/stat/dashboard', { params: { days } })
 
 // 文件
+export const getFiles = (params) => request.get('/file', { params })
+export const deleteFile = (id) => request.delete(`/file/${id}`)
 export const uploadFile = (file) => {
   const formData = new FormData()
   formData.append('file', file)

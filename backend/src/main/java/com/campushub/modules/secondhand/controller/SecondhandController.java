@@ -40,8 +40,9 @@ public class SecondhandController {
                                              @RequestParam(required = false) String keyword,
                                              @RequestParam(required = false) String category,
                                              @RequestParam(required = false) BigDecimal minPrice,
-                                             @RequestParam(required = false) BigDecimal maxPrice) {
-        return Result.success(secondhandService.page(page, size, keyword, category, minPrice, maxPrice));
+                                             @RequestParam(required = false) BigDecimal maxPrice,
+                                             @RequestParam(required = false) String sort) {
+        return Result.success(secondhandService.page(page, size, keyword, category, minPrice, maxPrice, sort));
     }
 
     /** 我发布的（放在 /{id} 之前） */

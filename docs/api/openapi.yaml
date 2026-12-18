@@ -1,8 +1,7 @@
 openapi: 3.0.1
 info:
   title: CampusHub 校园服务中心 API 文档
-  description: CampusHub 后端 REST 接口规范，覆盖用户、社团、活动、竞赛、二手交易、失物招领、通知、看板等模块，统一返回 Result
-    结构。
+  description: CampusHub 后端 REST 接口规范，覆盖用户、社团、活动、竞赛、二手交易、失物招领、通知、看板等模块，统一返回 Result 结构。
   contact:
     name: 杜锦超
   version: 1.0.0
@@ -151,6 +150,11 @@ paths:
         required: false
         schema:
           type: number
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
       responses:
         '200':
           description: OK

@@ -64,8 +64,8 @@
     <div class="detail-grid">
       <!-- 成员列表 -->
       <div class="card">
-        <div class="card-head"><h3 class="section-title">成员（{{ members.length }}）</h3></div>
-        <el-table :data="members" size="default" :header-cell-style="{ background: '#f8fafc' }">
+        <div class="card-head"><h3 class="section-title">成员（{{ club.memberCount ?? displayMembers.length }}）</h3></div>
+        <el-table :data="displayMembers" size="default" :header-cell-style="{ background: '#f8fafc' }">
           <el-table-column label="成员" min-width="160">
             <template #default="{ row }">
               <div class="member-cell">
@@ -190,6 +190,10 @@ const myMember = computed(() => members.value.find(m => m.userId === userStore.u
 const isLeader = computed(() => club.value.leaderId === userStore.user.id)
 const canManage = computed(() => userStore.isAdmin || isLeader.value)
 const pendingMembers = computed(() => members.value.filter(m => m.status === 'PENDING'))
+// 普通同学只看到已通过成员 + 自己的申请记录；待审批/被拒绝名单仅社长与管理员可见
+const displayMembers = computed(() => canManage.value
+  ? members.value
+  : members.value.filter(m => m.status === 'APPROVED' || m.userId === userStore.user.id))
 const canPost = computed(() => canManage.value || myMember.value?.status === 'APPROVED')
 
 const load = async () => {

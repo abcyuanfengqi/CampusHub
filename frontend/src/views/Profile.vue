@@ -59,11 +59,22 @@
             <el-empty v-else description="还没有报名活动" :image-size="60" />
           </el-tab-pane>
 
+          <el-tab-pane label="我发布的活动" name="organized">
+            <div v-if="organized.length" class="list">
+              <div class="row-item" v-for="a in organized" :key="a.id" @click="router.push(`/activity/${a.id}`)">
+                <span class="row-title ellipsis">{{ a.title }}</span>
+                <el-tag size="small" :type="statusOf(ACTIVITY_STATUS, a.status).type" effect="light">{{ statusOf(ACTIVITY_STATUS, a.status).text }}</el-tag>
+                <span class="muted-light fs-12">{{ formatTime(a.startTime) }}</span>
+              </div>
+            </div>
+            <el-empty v-else description="还没有发布过活动（草稿、报名中、进行中都在这里）" :image-size="60" />
+          </el-tab-pane>
+
           <el-tab-pane label="我的竞赛队伍" name="teams">
             <div v-if="teams.length" class="list">
               <div class="row-item" v-for="(t, i) in teams" :key="i" @click="t.competitionId && router.push(`/competition/${t.competitionId}`)">
-                <span class="row-title ellipsis">{{ t.teamName }}</span>
-                <el-tag size="small" effect="plain" type="primary">{{ t.role === 'LEADER' ? '队长' : '队员' }}</el-tag>
+                <span class="row-title ellipsis">{{ t.teamName }}<span v-if="t.competitionName" class="muted-light fs-12"> · {{ t.competitionName }}</span></span>
+                <el-tag size="small" :type="teamTag(t).type" effect="plain">{{ teamTag(t).text }}</el-tag>
                 <span class="muted-light fs-12">{{ formatTime(t.joinTime) }}</span>
               </div>
             </div>
@@ -72,7 +83,7 @@
 
           <el-tab-pane label="我的闲置" name="items">
             <div v-if="items.length" class="list">
-              <div class="row-item" v-for="it in items" :key="it.id" @click="router.push('/secondhand')">
+              <div class="row-item" v-for="it in items" :key="it.id" @click="router.push({ path: '/secondhand', query: { open: it.id } })">
                 <span class="row-title ellipsis">{{ it.title }}</span>
                 <span class="price num fs-13">¥ {{ it.price }}</span>
                 <el-tag size="small" :type="statusOf(SECONDHAND_STATUS, it.status).type" effect="light">{{ statusOf(SECONDHAND_STATUS, it.status).text }}</el-tag>
@@ -83,7 +94,7 @@
 
           <el-tab-pane label="我的失物" name="lost">
             <div v-if="lostList.length" class="list">
-              <div class="row-item" v-for="l in lostList" :key="l.id" @click="router.push('/lostfound')">
+              <div class="row-item" v-for="l in lostList" :key="l.id" @click="router.push({ path: '/lostfound', query: { open: l.id } })">
                 <span class="row-title ellipsis">{{ l.title }}</span>
                 <el-tag size="small" :type="l.type === 'LOST' ? 'danger' : 'success'" effect="light">{{ l.type === 'LOST' ? '遗失' : '拾获' }}</el-tag>
                 <el-tag size="small" :type="statusOf(LOSTFOUND_STATUS, l.status).type" effect="plain">{{ statusOf(LOSTFOUND_STATUS, l.status).text }}</el-tag>
@@ -147,12 +158,12 @@ import { ElMessage } from 'element-plus'
 import { EditPen, Key } from '@element-plus/icons-vue'
 import { getMe, updateProfile, changePassword } from '../api/user'
 import { myClubs } from '../api/club'
-import { myRegistrations, getActivity } from '../api/activity'
+import { myRegistrations, getActivity, myActivities } from '../api/activity'
 import { myTeams } from '../api/competition'
 import { myItems, myLostFounds } from '../api/modules'
 import { myFavorites } from '../api/favorite'
 import { useUserStore } from '../stores/user'
-import { SECONDHAND_STATUS, LOSTFOUND_STATUS, statusOf, formatTime, imgUrl } from '../utils/format'
+import { ACTIVITY_STATUS, SECONDHAND_STATUS, LOSTFOUND_STATUS, statusOf, formatTime, imgUrl } from '../utils/format'
 import ImageUpload from '../components/ImageUpload.vue'
 
 const router = useRouter()
@@ -164,6 +175,7 @@ const tab = ref('clubs')
 const clubs = ref([])
 const myRegs = ref([])
 const teams = ref([])
+const organized = ref([])
 const items = ref([])
 const lostList = ref([])
 const favs = ref([])
@@ -182,11 +194,19 @@ const regStatus = (s) => ({
   CANCELLED: { text: '已取消', type: 'info' }
 }[s] || { text: s, type: 'info' })
 
+const teamTag = (t) => {
+  const s = t.status || 'APPROVED'
+  const role = t.role === 'LEADER' ? '队长' : '队员'
+  if (s === 'PENDING') return { text: `${role}·审批中`, type: 'warning' }
+  if (s === 'REJECTED') return { text: `${role}·已拒绝`, type: 'danger' }
+  return { text: role, type: t.role === 'LEADER' ? 'warning' : 'info' }
+}
+
 const favTypeText = (t) => ({ ACTIVITY: '活动', SECONDHAND: '二手', LOST_FOUND: '失物招领' }[t] || t)
 const goFavorite = (f) => {
   if (f.targetType === 'ACTIVITY') router.push(`/activity/${f.targetId}`)
-  else if (f.targetType === 'SECONDHAND') router.push('/secondhand')
-  else router.push('/lostfound')
+  else if (f.targetType === 'SECONDHAND') router.push({ path: '/secondhand', query: { open: f.targetId } })
+  else router.push({ path: '/lostfound', query: { open: f.targetId } })
 }
 
 const loadProfile = async () => {
@@ -212,6 +232,9 @@ const loadTab = async (name) => {
         }
       }))
       myRegs.value = withTitle
+    } else if (name === 'organized') {
+      const res = await myActivities()
+      organized.value = res.data || []
     } else if (name === 'teams') {
       const res = await myTeams()
       teams.value = res.data || []

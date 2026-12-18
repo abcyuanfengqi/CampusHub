@@ -14,11 +14,15 @@
           <el-select v-model="typeFilter" placeholder="全部类型" clearable style="width: 160px">
             <el-option v-for="(text, key) in NOTIFY_TYPES" :key="key" :label="text" :value="key" />
           </el-select>
-          <span class="muted fs-12">点击消息可标记已读并跳转到对应业务详情</span>
+          <el-select v-model="isReadFilter" placeholder="全部状态" clearable style="width: 130px">
+            <el-option label="只看未读" :value="0" />
+            <el-option label="只看已读" :value="1" />
+          </el-select>
+          <span class="muted fs-12">共 {{ total }} 条，点击消息可标记已读并跳转到对应业务详情</span>
         </div>
 
-        <div v-if="filtered.length" class="msg-list">
-          <div class="msg-item" v-for="n in filtered" :key="n.id" :class="{ unread: n.isRead === 0 }" @click="openMessage(n)">
+        <div v-if="notifications.length" v-loading="loading" class="msg-list">
+          <div class="msg-item" v-for="n in notifications" :key="n.id" :class="{ unread: n.isRead === 0 }" @click="openMessage(n)">
             <span class="msg-dot" :class="{ active: n.isRead === 0 }"></span>
             <div class="msg-body">
               <div class="msg-title">
@@ -31,6 +35,9 @@
           </div>
         </div>
         <el-empty v-else description="暂无消息" />
+        <div v-if="notifications.length && notifications.length < total" style="text-align: center; margin-top: 14px">
+          <el-button :loading="loadingMore" @click="loadMore">加载更多（{{ notifications.length }}/{{ total }}）</el-button>
+        </div>
       </el-tab-pane>
 
       <el-tab-pane label="校园公告" name="announce">
@@ -59,8 +66,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Bell } from '@element-plus/icons-vue'
 import { getNotifications, markRead, markAllRead, getAnnouncements, publishAnnouncement } from '../api/modules'
@@ -68,24 +75,61 @@ import { useUserStore } from '../stores/user'
 import { useNotifyStore } from '../stores/notify'
 import { NOTIFY_TYPES, formatTime } from '../utils/format'
 
+const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const notifyStore = useNotifyStore()
 
-const tab = ref('mine')
+const tab = ref(route.query.tab === 'announce' ? 'announce' : 'mine')
 const notifications = ref([])
 const announcements = ref([])
 const typeFilter = ref('')
+const isReadFilter = ref('')
+const page = ref(1)
+const size = ref(20)
+const total = ref(0)
+const loading = ref(false)
+const loadingMore = ref(false)
 const annForm = reactive({ title: '', content: '' })
 
-const filtered = computed(() => notifications.value.filter(n => !typeFilter.value || n.type === typeFilter.value))
+const buildQuery = (p) => ({
+  page: p,
+  size: size.value,
+  type: typeFilter.value || undefined,
+  isRead: (isReadFilter.value === '' || isReadFilter.value === null || isReadFilter.value === undefined) ? undefined : isReadFilter.value
+})
+
+const loadMessages = async (append = false) => {
+  const res = await getNotifications(buildQuery(page.value))
+  const records = res.data.records || []
+  notifications.value = append ? [...notifications.value, ...records] : records
+  total.value = res.data.total || 0
+}
+const reloadMessages = async () => {
+  page.value = 1
+  loading.value = true
+  try { await loadMessages(false) } finally { loading.value = false }
+}
+const loadMore = async () => {
+  loadingMore.value = true
+  try {
+    page.value += 1
+    await loadMessages(true)
+  } finally { loadingMore.value = false }
+}
 
 const load = async () => {
-  const [n, a] = await Promise.all([getNotifications({ page: 1, size: 50 }), getAnnouncements(20)])
-  notifications.value = n.data.records || []
-  announcements.value = a.data || []
-  notifyStore.fetchUnread()
+  loading.value = true
+  try {
+    const [, a] = await Promise.all([loadMessages(false), getAnnouncements(20)])
+    announcements.value = a.data || []
+    page.value = 1
+    notifyStore.fetchUnread()
+  } finally { loading.value = false }
 }
+
+watch([typeFilter, isReadFilter], () => { reloadMessages() })
+watch(() => route.query.tab, (t) => { if (t === 'announce' || t === 'mine') tab.value = t })
 
 const read = async (id) => {
   await markRead(id)
@@ -98,18 +142,30 @@ const readAll = async () => {
   ElMessage.success('已全部标记为已读')
   load()
 }
-
 const openMessage = async (n) => {
   if (n.isRead === 0) await read(n.id)
+  const refId = n.refId
   switch (n.type) {
-    case 'ACTIVITY_REMIND': router.push(`/activity/${n.refId}`); break
+    case 'ACTIVITY_REMIND':
+      if (refId) router.push(`/activity/${refId}`)
+      break
     case 'CLUB_APPROVAL':
-    case 'CLUB_JOIN': router.push(`/club/${n.refId}`); break
-    case 'TEAM': router.push('/competition'); break
+    case 'CLUB_JOIN':
+      if (refId) router.push(`/club/${refId}`)
+      break
+    case 'TEAM':
+      if (refId) router.push(`/competition/${refId}`)
+      else router.push('/competition')
+      break
     case 'TRADE':
-    case 'SECONDHAND': router.push('/secondhand'); break
-    case 'LOST_FOUND': router.push('/lostfound'); break
-    default: break
+    case 'SECONDHAND':
+      router.push(refId ? { path: '/secondhand', query: { open: refId } } : '/secondhand')
+      break
+    case 'LOST_FOUND':
+      router.push(refId ? { path: '/lostfound', query: { open: refId } } : '/lostfound')
+      break
+    default:
+      break
   }
 }
 

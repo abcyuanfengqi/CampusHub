@@ -8,9 +8,13 @@
           <el-tag size="small" :type="levelType(comp.level)" effect="light">{{ LEVEL_TEXT[comp.level] || comp.level }}</el-tag>
           <el-tag size="small" :type="statusOf(COMPETITION_STATUS, comp.status).type" effect="plain" style="margin-left: 8px">{{ statusOf(COMPETITION_STATUS, comp.status).text }}</el-tag>
         </div>
+        <el-button v-if="canEditProgress" size="small" :icon="EditPen" @click="openProgress">更新进度</el-button>
       </div>
       <h1 class="comp-title">{{ comp.name }}</h1>
       <div class="comp-organizer"><el-icon><School /></el-icon>{{ comp.organizer || '主办方待定' }}</div>
+      <div v-if="comp.progress" class="comp-progress">
+        <span class="progress-label">当前进度</span>{{ comp.progress }}
+      </div>
       <p class="comp-desc">{{ comp.description || '暂无竞赛介绍' }}</p>
 
       <!-- 赛程时间轴 -->
@@ -52,8 +56,9 @@
           <div class="team-count num"><el-icon><UserFilled /></el-icon>{{ t.memberCount }} / {{ t.maxMembers }} 人</div>
           <div class="team-actions">
             <el-button size="small" @click="showMembers(t)">查看成员</el-button>
-            <el-button v-if="roleInTeam(t.id) === 'LEADER' || userStore.isAdmin" size="small" type="danger" plain @click="disband(t)">解散</el-button>
-            <el-button v-else-if="roleInTeam(t.id) === 'MEMBER'" size="small" type="danger" plain @click="leave(t)">退出队伍</el-button>
+            <el-button v-if="teamPending(t.id)" size="small" disabled>申请审批中</el-button>
+            <el-button v-else-if="teamRole(t.id) === 'LEADER' || userStore.isAdmin" size="small" type="danger" plain @click="disband(t)">解散</el-button>
+            <el-button v-else-if="teamRole(t.id) === 'MEMBER'" size="small" type="danger" plain @click="leave(t)">退出队伍</el-button>
             <el-button v-else size="small" type="primary" :disabled="t.status !== 'RECRUITING' || deadlinePassed" @click="join(t)">
               {{ t.status === 'FULL' ? '已满员' : '申请加入' }}
             </el-button>
@@ -96,6 +101,19 @@
       </div>
       <el-empty v-if="!teamMembers.length" description="暂无成员" :image-size="50" />
     </el-dialog>
+
+    <!-- 更新竞赛进度（管理员/社长） -->
+    <el-dialog v-model="showProgress" title="更新竞赛进度" width="460px">
+      <el-form label-width="80px">
+        <el-form-item label="进度说明">
+          <el-input v-model="progressText" type="textarea" :rows="3" maxlength="100" show-word-limit placeholder="如：初赛作品提交中（截止 12 月 30 日）" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showProgress = false">取消</el-button>
+        <el-button type="primary" @click="submitProgress">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -103,8 +121,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, Plus, School, UserFilled } from '@element-plus/icons-vue'
-import { getCompetition, getTeams, getTeamMembers, createTeam, joinTeam, leaveTeam, disbandTeam, kickMember, approveTeamMember, myTeams } from '../api/competition'
+import { ArrowLeft, Plus, School, UserFilled, EditPen } from '@element-plus/icons-vue'
+import { getCompetition, getTeams, getTeamMembers, createTeam, joinTeam, leaveTeam, disbandTeam, kickMember, approveTeamMember, updateCompetitionProgress, myTeams } from '../api/competition'
 import { useUserStore } from '../stores/user'
 import { COMPETITION_STATUS, TEAM_STATUS, LEVEL_TEXT, statusOf, formatDate, imgUrl } from '../utils/format'
 
@@ -119,12 +137,33 @@ const teamForm = reactive({ name: '', description: '', maxMembers: 4 })
 const showMembersDlg = ref(false)
 const currentTeam = ref(null)
 const teamMembers = ref([])
+const showProgress = ref(false)
+const progressText = ref('')
 
 const levelType = (l) => ({ SCHOOL: 'success', PROVINCE: 'warning', NATIONAL: 'danger' }[l] || 'info')
 const deadlinePassed = computed(() => comp.value.registerDeadline && new Date(`${comp.value.registerDeadline}T23:59:59`) < new Date())
 const canOperate = computed(() => comp.value.status === 'RECRUITING' && !deadlinePassed.value)
+const canEditProgress = computed(() => userStore.isAdmin || userStore.isLeader)
 
-const roleInTeam = (teamId) => myTeamsList.value.find(t => t.teamId === teamId)?.role || ''
+// 我的队伍记录（含 PENDING/APPROVED/REJECTED 状态，后端 myTeams 已返回 status）
+const myTeamOf = (teamId) => myTeamsList.value.find(t => t.teamId === teamId && (t.status || 'APPROVED') !== 'REJECTED')
+const teamRole = (teamId) => {
+  const t = myTeamOf(teamId)
+  return t && (t.status || 'APPROVED') === 'APPROVED' ? t.role : ''
+}
+const teamPending = (teamId) => {
+  const t = myTeamOf(teamId)
+  return !!t && (t.status || 'APPROVED') === 'PENDING'
+}
+
+const openProgress = () => { progressText.value = comp.value.progress || ''; showProgress.value = true }
+const submitProgress = async () => {
+  if (!progressText.value.trim()) { ElMessage.warning('请填写进度说明'); return }
+  await updateCompetitionProgress(comp.value.id, progressText.value.trim())
+  ElMessage.success('竞赛进度已更新')
+  showProgress.value = false
+  load()
+}
 
 const load = async () => {
   const id = route.params.id
@@ -149,7 +188,7 @@ const submitCreateTeam = async () => {
 
 const join = async (t) => {
   await joinTeam(t.id)
-  ElMessage.success('加入成功，已通知队长')
+  ElMessage.success('申请已提交，等待队长审批')
   load()
 }
 const leave = async (t) => {
@@ -189,7 +228,9 @@ onMounted(load)
 
 <style scoped>
 .comp-head { padding: 22px 24px; }
-.head-top { margin-bottom: 10px; }
+.head-top { margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+.comp-progress { margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); font-size: 13px; display: flex; align-items: center; gap: 10px; }
+.progress-label { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #fff; flex-shrink: 0; }
 .comp-title { font-size: 24px; font-weight: 700; margin: 0 0 8px; }
 .comp-organizer { display: flex; align-items: center; gap: 6px; color: var(--text-sub); font-size: 13px; }
 .comp-desc { color: var(--text-main); line-height: 1.8; margin: 14px 0 18px; }

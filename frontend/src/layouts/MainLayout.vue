@@ -29,7 +29,7 @@
           <el-input
             v-model="keyword"
             class="global-search"
-            placeholder="搜索活动 / 社团 / 二手 / 失物"
+            placeholder="搜索活动 / 社团 / 竞赛 / 二手 / 失物"
             clearable
             @keyup.enter="doSearch"
           >
@@ -69,7 +69,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { useNotifyStore } from '../stores/notify'
@@ -118,9 +118,14 @@ const onCommand = (cmd) => {
   }
 }
 
+// 未读角标：首次加载 + 路由切换 + 每 60 秒轮询（原实现只拉一次，别人发来新通知角标不会更新）
+let unreadTimer = null
+watch(() => route.path, () => { notifyStore.fetchUnread() })
 onMounted(() => {
   notifyStore.fetchUnread()
+  unreadTimer = setInterval(() => notifyStore.fetchUnread(), 60000)
 })
+onUnmounted(() => { if (unreadTimer) clearInterval(unreadTimer) })
 </script>
 
 <style scoped>

@@ -264,6 +264,7 @@ public class ClubServiceImpl implements ClubService {
                 exist.setApplyReason(reason);
                 exist.setJoinTime(LocalDateTime.now());
                 clubMemberMapper.updateById(exist);
+                publishJoinPending(club, userId);
                 return;
             }
             throw new BusinessException("PENDING".equals(exist.getStatus()) ? "入社申请已提交，等待社长审批" : "您已加入该社团");
@@ -277,6 +278,20 @@ public class ClubServiceImpl implements ClubService {
         member.setApplyReason(reason);
         member.setJoinTime(LocalDateTime.now());
         clubMemberMapper.insert(member);
+        // 体验升级：有新入社申请时异步通知社长及时审批（原实现只通知申请人审批结果）
+        publishJoinPending(club, userId);
+    }
+
+    /** 发布“新入社申请”事件，由 MQ 消费者异步通知社长 */
+    private void publishJoinPending(Club club, Long applicantId) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("clubId", club.getId());
+        payload.put("clubName", club.getName());
+        payload.put("leaderId", club.getLeaderId());
+        payload.put("userId", applicantId);
+        payload.put("applicantName", UserContext.getUsername());
+        payload.put("result", "PENDING");
+        eventPublisher.publish("CLUB_JOIN_EVENT", club.getLeaderId(), payload);
     }
 
     @Override
