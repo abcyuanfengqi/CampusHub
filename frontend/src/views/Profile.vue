@@ -59,7 +59,7 @@
             <el-empty v-else description="还没有报名活动" :image-size="60" />
           </el-tab-pane>
 
-          <el-tab-pane label="我发布的活动" name="organized">
+          <el-tab-pane v-if="userStore.isAdmin || userStore.isLeader" label="我发布的活动" name="organized">
             <div v-if="organized.length" class="list">
               <div class="row-item" v-for="a in organized" :key="a.id" @click="router.push(`/activity/${a.id}`)">
                 <span class="row-title ellipsis">{{ a.title }}</span>
@@ -152,7 +152,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { EditPen, Key } from '@element-plus/icons-vue'
@@ -184,6 +184,10 @@ const showEdit = ref(false)
 const editForm = reactive({ avatar: '', nickname: '', studentNo: '', department: '', email: '', phone: '', skills: '' })
 const showPwd = ref(false)
 const pwdForm = reactive({ oldPassword: '', newPassword: '', confirm: '' })
+
+watch(() => userStore.role, (r) => {
+  if (tab.value === 'organized' && r !== 'ADMIN' && r !== 'CLUB_LEADER') tab.value = 'clubs'
+})
 
 const displayLetter = computed(() => (user.value.nickname || user.value.username || 'U').charAt(0).toUpperCase())
 const skillList = computed(() => (user.value.skills || '').split(',').map(s => s.trim()).filter(Boolean))

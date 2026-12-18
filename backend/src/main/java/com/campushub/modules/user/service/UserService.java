@@ -18,4 +18,6 @@ public interface UserService {
     void changePassword(String oldPassword, String newPassword);
     /** 社团审批通过后：若创建人仍是普通学生，则自动升级为社长角色（CLUB_LEADER） */
     void promoteToClubLeader(Long userId);
+    /** 社长转让/社团解散后：若其不再负责任何正常社团，则降回普通学生（STUDENT） */
+    void demoteFromClubLeader(Long userId);
 }

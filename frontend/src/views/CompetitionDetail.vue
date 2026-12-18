@@ -43,7 +43,7 @@
     <div class="card teams-card">
       <div class="card-head">
         <h3 class="section-title">招募中的队伍（{{ teams.length }}）</h3>
-        <el-button v-if="canOperate" type="primary" :icon="Plus" @click="openCreateTeam">创建队伍</el-button>
+        <el-button v-if="canOperate && !userStore.isAdmin" type="primary" :icon="Plus" @click="openCreateTeam">创建队伍</el-button>
       </div>
 
       <div class="team-grid" v-if="teams.length">
@@ -91,12 +91,13 @@
             <div class="member-skills">{{ m.skills || '未填写技能标签' }}</div>
           </div>
           <el-tag v-if="m.status === 'PENDING'" size="small" type="warning" effect="plain">待审批</el-tag>
+          <el-tag v-else-if="m.status === 'REJECTED'" size="small" type="danger" effect="plain">已拒绝</el-tag>
           <el-tag v-else size="small" :type="m.role === 'LEADER' ? 'primary' : 'info'" effect="plain">{{ m.role === 'LEADER' ? '队长' : '队员' }}</el-tag>
           <template v-if="m.status === 'PENDING' && (currentTeam?.leaderId === userStore.user.id || userStore.isAdmin)">
             <el-button size="small" type="primary" link @click="approveTeam(m, true)">通过</el-button>
             <el-button size="small" type="danger" link @click="approveTeam(m, false)">驳回</el-button>
           </template>
-          <el-button v-else-if="m.role !== 'LEADER' && (currentTeam?.leaderId === userStore.user.id || userStore.isAdmin)" size="small" type="danger" link @click="kick(m)">移出</el-button>
+          <el-button v-else-if="m.status !== 'REJECTED' && m.role !== 'LEADER' && (currentTeam?.leaderId === userStore.user.id || userStore.isAdmin)" size="small" type="danger" link @click="kick(m)">移出</el-button>
         </div>
       </div>
       <el-empty v-if="!teamMembers.length" description="暂无成员" :image-size="50" />

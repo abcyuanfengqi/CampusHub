@@ -2,6 +2,7 @@ package com.campushub.modules.activity.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campushub.common.annotation.AuditLog;
+import com.campushub.common.annotation.RequireRole;
 import com.campushub.common.result.Result;
 import com.campushub.common.utils.UserContext;
 import com.campushub.modules.activity.entity.Activity;
@@ -23,8 +24,9 @@ public class ActivityController {
 
     private final ActivityService activityService;
 
-    /** 创建活动（DRAFT，当前用户为组织者） */
+    /** 创建活动（DRAFT，当前用户为组织者；仅管理员或社长） */
     @PostMapping
+    @RequireRole({"ADMIN", "CLUB_LEADER"})
     public Result<Activity> create(@RequestBody Activity activity) {
         return Result.success(activityService.createActivity(activity));
     }

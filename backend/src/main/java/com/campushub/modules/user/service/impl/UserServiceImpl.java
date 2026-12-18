@@ -288,6 +288,20 @@ public class UserServiceImpl implements UserService {
         tokenStateService.overrideRole(userId, "CLUB_LEADER");
     }
 
+    @Override
+    public void demoteFromClubLeader(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        User user = userMapper.selectById(userId);
+        if (user == null || !"CLUB_LEADER".equals(user.getRole())) {
+            return;
+        }
+        user.setRole("STUDENT");
+        userMapper.updateById(user);
+        tokenStateService.overrideRole(userId, "STUDENT");
+    }
+
     private UserVO convertToVO(User user, String token) {
         UserVO vo = new UserVO();
         vo.setId(user.getId());

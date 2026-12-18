@@ -85,7 +85,7 @@
           </template>
           <template v-else>
             <el-button v-if="detail.status === 'ON_SALE'" type="primary" @click="reserve">预约购买</el-button>
-            <el-button v-if="detail.status === 'RESERVED' && detail.buyerId === userStore.user.id" @click="cancelReserve">取消预约</el-button>
+            <el-button v-if="detail.status === 'RESERVED' && (detail.buyerId === userStore.user.id || userStore.isAdmin)" @click="cancelReserve">取消预约</el-button>
           </template>
           <el-button :type="favorited ? 'warning' : 'default'" plain @click="toggleFav">
             <el-icon style="margin-right: 4px"><component :is="favorited ? 'StarFilled' : 'Star'" /></el-icon>{{ favorited ? '已收藏' : '收藏' }}
@@ -179,7 +179,7 @@ const form = reactive({ title: '', price: 0, category: '教材', conditionLevel:
 // 排序交给后端完成，翻页后价格排序仍然正确
 const sortedList = computed(() => list.value)
 
-const isSeller = computed(() => detail.value && detail.value.sellerId === userStore.user.id)
+const isSeller = computed(() => detail.value && (detail.value.sellerId === userStore.user.id || userStore.isAdmin))
 const firstImage = (val) => parseImages(val)[0] || ''
 
 const load = async () => {

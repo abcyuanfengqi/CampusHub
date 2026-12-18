@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 社团模块服务（M2）
@@ -53,6 +54,19 @@ public class ClubServiceImpl implements ClubService {
                 .eq(ClubMember::getUserId, userId)
                 .eq(ClubMember::getStatus, "APPROVED"));
         return count != null && count > 0;
+    }
+
+    /** 若该用户不再是任何正常运营社团（APPROVED）的社长，则回收其 CLUB_LEADER 角色 */
+    private void demoteIfNoApprovedClub(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        Long count = clubMapper.selectCount(new LambdaQueryWrapper<Club>()
+                .eq(Club::getLeaderId, userId)
+                .eq(Club::getStatus, "APPROVED"));
+        if (count == null || count == 0) {
+            userService.demoteFromClubLeader(userId);
+        }
     }
 
     @Override
@@ -126,6 +140,8 @@ public class ClubServiceImpl implements ClubService {
         club.setStatus("DISBANDED");
         club.setUpdateTime(LocalDateTime.now());
         clubMapper.updateById(club);
+        // 解散后原社长若不再负责任何正常社团，回收 CLUB_LEADER 角色
+        demoteIfNoApprovedClub(club.getLeaderId());
         return club;
     }
 
@@ -196,6 +212,7 @@ public class ClubServiceImpl implements ClubService {
                 return; // 已经是社长
             }
             // 社长转让：原社长降为 MEMBER，目标成员升为 LEADER
+            Long oldLeaderId = club.getLeaderId();
             clubMemberMapper.update(null, new UpdateWrapper<ClubMember>()
                     .eq("club_id", clubId)
                     .eq("user_id", club.getLeaderId())
@@ -204,6 +221,9 @@ public class ClubServiceImpl implements ClubService {
             clubMemberMapper.updateById(member);
             club.setLeaderId(member.getUserId());
             clubMapper.updateById(club);
+            // 同步全局角色：新社长升级为 CLUB_LEADER；原社长若无其他正常社团则降回 STUDENT
+            userService.promoteToClubLeader(member.getUserId());
+            demoteIfNoApprovedClub(oldLeaderId);
         } else {
             if ("LEADER".equals(member.getRole())) {
                 throw new BusinessException("不能直接降级社长，请先将社长转让给其他成员");
@@ -238,8 +258,16 @@ public class ClubServiceImpl implements ClubService {
     @Override
     public List<ClubMemberVO> members(Long clubId) {
         // 社团不存在时直接报错，而不是返回空列表误导前端
-        getClub(clubId);
-        return clubMemberMapper.selectMemberVOByClubId(clubId);
+        Club club = getClub(clubId);
+        List<ClubMemberVO> all = clubMemberMapper.selectMemberVOByClubId(clubId);
+        // 权限过滤：社长/管理员可见全部（含待审批申请与申请理由）；普通用户仅见已通过成员及自己的申请记录
+        if (isLeaderOrAdmin(club)) {
+            return all;
+        }
+        Long uid = UserContext.getUserIdOrNull();
+        return all.stream()
+                .filter(m -> "APPROVED".equals(m.getStatus()) || Objects.equals(m.getUserId(), uid))
+                .toList();
     }
 
     @Override

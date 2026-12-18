@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campushub.common.event.EventPublisher;
 import com.campushub.common.exception.BusinessException;
+import com.campushub.common.result.ResultCode;
 import com.campushub.common.utils.UserContext;
 import com.campushub.modules.activity.entity.Activity;
 import com.campushub.modules.activity.entity.ActivityCheckin;
@@ -29,6 +30,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 活动组织服务（M4）
@@ -77,6 +79,9 @@ public class ActivityServiceImpl implements ActivityService {
 
     @Override
     public Activity createActivity(Activity activity) {
+        if (!UserContext.isAdmin() && !UserContext.isLeader()) {
+            throw new BusinessException(ResultCode.FORBIDDEN.getCode(), "仅管理员或社团社长可创建活动");
+        }
         if (!StringUtils.hasText(activity.getTitle())) {
             throw new BusinessException("活动标题不能为空");
         }
@@ -214,6 +219,9 @@ public class ActivityServiceImpl implements ActivityService {
             throw new BusinessException("活动当前不可报名（状态: " + a.getStatus() + "）");
         }
         Long userId = UserContext.getUserId();
+        if (Objects.equals(a.getOrganizerId(), userId)) {
+            throw new BusinessException("活动组织者无需报名");
+        }
         // 2. 一人一报：已取消的报名允许重新报名（复用原记录，避免唯一键冲突）
         ActivityRegistration exist = registrationMapper.selectOne(
                 new LambdaQueryWrapper<ActivityRegistration>()

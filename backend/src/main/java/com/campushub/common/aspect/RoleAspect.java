@@ -2,6 +2,7 @@ package com.campushub.common.aspect;
 
 import com.campushub.common.annotation.RequireRole;
 import com.campushub.common.exception.BusinessException;
+import com.campushub.common.result.ResultCode;
 import com.campushub.common.utils.UserContext;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
@@ -23,7 +24,8 @@ public class RoleAspect {
         String[] allowed = requireRole.value();
         boolean pass = Arrays.asList(allowed).contains(currentRole);
         if (!pass) {
-            throw new BusinessException("无权限执行该操作（需要角色: " + String.join("/", allowed) + "）");
+            throw new BusinessException(ResultCode.FORBIDDEN.getCode(),
+                    "无权限执行该操作（需要角色: " + String.join("/", allowed) + "）");
         }
     }
 }

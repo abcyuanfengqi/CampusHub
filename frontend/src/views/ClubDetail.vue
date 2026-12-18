@@ -26,13 +26,13 @@
           <el-button type="primary" @click="approveClub(true)">通过审批</el-button>
           <el-button type="danger" plain @click="approveClub(false)">驳回</el-button>
         </template>
-        <!-- 社长操作 -->
-        <template v-if="isLeader">
+        <!-- 管理操作（社长或管理员） -->
+        <template v-if="canManage">
           <el-button :icon="EditPen" @click="openEdit">编辑资料</el-button>
           <el-button type="danger" plain @click="disband">解散社团</el-button>
         </template>
         <!-- 普通用户操作 -->
-        <template v-if="!isLeader && club.status === 'APPROVED'">
+        <template v-if="!canManage && club.status === 'APPROVED'">
           <el-button v-if="!myMember" type="primary" :icon="Plus" @click="showJoin = true">申请加入</el-button>
           <el-button v-else-if="myMember.status === 'PENDING'" disabled>入社申请审批中</el-button>
           <el-button v-else-if="myMember.status === 'REJECTED'" @click="showJoin = true">重新申请</el-button>

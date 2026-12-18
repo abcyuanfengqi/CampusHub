@@ -25,6 +25,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 竞赛组队服务（M3）
@@ -178,9 +179,17 @@ public class CompetitionServiceImpl implements CompetitionService {
                 throw new BusinessException("已在该队伍中");
             }
             // REJECTED：允许重新申请（复用原记录，唯一键 uk_team_user）
+            if (team.getMemberCount() >= team.getMaxMembers()) {
+                throw new BusinessException("队伍已满员");
+            }
+            if (teamMapper.countUserTeamsInCompetition(team.getCompetitionId(), userId) > 0) {
+                throw new BusinessException("您已参加该竞赛的其他队伍，不能重复申请");
+            }
             exist.setStatus("PENDING");
             exist.setJoinTime(LocalDateTime.now());
             memberMapper.updateById(exist);
+            // 重新申请同样通知队长审批（原实现提前 return，队长收不到通知）
+            publishTeamJoinPending(team, userId);
             return;
         }
         if (team.getMemberCount() >= team.getMaxMembers()) {
@@ -197,12 +206,17 @@ public class CompetitionServiceImpl implements CompetitionService {
         member.setStatus("PENDING");
         member.setJoinTime(LocalDateTime.now());
         memberMapper.insert(member);
-        // 通知队长有新申请（复用 TEAM_JOIN_EVENT，消息文案为“新成员申请”）
+        publishTeamJoinPending(team, userId);
+    }
+
+    /** 通知队长有新成员申请（复用 TEAM_JOIN_EVENT，消息文案为“新成员申请”） */
+    private void publishTeamJoinPending(CompetitionTeam team, Long applicantId) {
         Map<String, Object> payload = new HashMap<>();
-        payload.put("teamId", teamId);
+        payload.put("teamId", team.getId());
         payload.put("competitionId", team.getCompetitionId());
         payload.put("teamName", team.getName());
         payload.put("leaderId", team.getLeaderId());
+        payload.put("userId", applicantId);
         payload.put("memberName", UserContext.getUsername());
         payload.put("result", "PENDING");
         eventPublisher.publish("TEAM_JOIN_EVENT", team.getLeaderId(), payload);
@@ -367,7 +381,19 @@ public class CompetitionServiceImpl implements CompetitionService {
 
     @Override
     public List<TeamMemberVO> teamMembers(Long teamId) {
-        return memberMapper.selectTeamMemberVO(teamId);
+        CompetitionTeam team = teamMapper.selectById(teamId);
+        if (team == null) {
+            throw new BusinessException("队伍不存在");
+        }
+        List<TeamMemberVO> all = memberMapper.selectTeamMemberVO(teamId);
+        // 权限过滤：队长/管理员可见全部（含待审批申请）；其他用户仅见正式成员及自己的申请记录
+        Long uid = UserContext.getUserIdOrNull();
+        if (UserContext.isAdmin() || (uid != null && uid.equals(team.getLeaderId()))) {
+            return all;
+        }
+        return all.stream()
+                .filter(m -> m.getStatus() == null || "APPROVED".equals(m.getStatus()) || Objects.equals(m.getUserId(), uid))
+                .toList();
     }
 
     @Override

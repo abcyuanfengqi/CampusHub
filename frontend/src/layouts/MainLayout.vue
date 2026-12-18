@@ -71,7 +71,9 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { useUserStore } from '../stores/user'
+import { getMe } from '../api/user'
 import { useNotifyStore } from '../stores/notify'
 import { imgUrl } from '../utils/format'
 
@@ -118,10 +120,33 @@ const onCommand = (cmd) => {
   }
 }
 
+// 身份刷新：管理员调整角色（或社长转让/社团解散自动升降级）后，前端无需重新登录即可同步最新菜单与路由权限
+const refreshIdentity = async () => {
+  try {
+    const res = await getMe()
+    if (res?.data) {
+      userStore.setUser(res.data)
+      const roles = route.meta?.roles
+      if (roles && !roles.includes(userStore.role)) {
+        ElMessage.warning('当前账号无权访问该页面，已返回首页')
+        router.replace('/dashboard')
+      }
+    }
+  } catch (e) { /* 401 等异常由 request 拦截器统一提示/跳转 */ }
+}
+watch(() => userStore.role, (r) => {
+  const roles = route.meta?.roles
+  if (roles && !roles.includes(r)) {
+    ElMessage.warning('当前账号角色已变更，无权继续访问该页面')
+    router.replace('/dashboard')
+  }
+})
+
 // 未读角标：首次加载 + 路由切换 + 每 60 秒轮询（原实现只拉一次，别人发来新通知角标不会更新）
 let unreadTimer = null
 watch(() => route.path, () => { notifyStore.fetchUnread() })
 onMounted(() => {
+  refreshIdentity()
   notifyStore.fetchUnread()
   unreadTimer = setInterval(() => notifyStore.fetchUnread(), 60000)
 })
